@@ -1,13 +1,17 @@
 // Glimpse main process: owns the windows, the conversation state, the local
 // speech models and the screen overlay.
-import { app, BrowserWindow, globalShortcut, ipcMain, net, protocol, screen, session, type Display } from "electron";
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, net, protocol, screen, session, shell, type Display } from "electron";
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { activeDisplay, captureDisplay, type Screenshot } from "./capture";
-import { Conversation, type RawMark, type TurnResult } from "./claude";
-import { getSettings, setApiKey, updateSettings } from "./settings";
+import type { Brain, RawMark, TurnResult } from "./brain";
+import { ClaudeBrain, listClaudeModels } from "./claude";
+import { listOpenAIModels, OpenAICompatBrain } from "./openai-compat";
+import { fitFor, getProvider, PROVIDER_INFO } from "./providers";
+import { clearSentLog, recordingFetch, sentLogCount, sentLogFolder } from "./sent-log";
+import { getApiKey, getSettings, setApiKey, updateSettings } from "./settings";
 import { Speech } from "./speech";
-import type { AudioChunk, Mark, Phase, Settings, UiState } from "../shared/types";
+import type { AudioChunk, CopyText, Mark, Phase, Settings, UiState } from "../shared/types";
 
 const log = (...a: unknown[]) => console.log("[glimpse]", ...a);
 
@@ -30,7 +34,7 @@ const RENDERER_DIR = join(import.meta.dirname, "../renderer");
 const PRELOAD = join(import.meta.dirname, "../preload/index.cjs");
 const ICON = join(RENDERER_DIR, "icon.png");
 
-function pageUrl(name: "pill" | "overlay" | "settings"): string {
+function pageUrl(name: "pill" | "overlay" | "settings" | "copy"): string {
   const dev = process.env.ELECTRON_RENDERER_URL;
   return dev ? `${dev}/${name}/index.html` : `glimpse://app/${name}/index.html`;
 }
@@ -50,6 +54,7 @@ const STATUS: Record<Phase, string> = {
 let pill: BrowserWindow | null = null;
 let overlay: BrowserWindow | null = null;
 let settingsWin: BrowserWindow | null = null;
+let copyWin: BrowserWindow | null = null;
 let overlayLoaded: Promise<void> = Promise.resolve();
 
 let state: UiState = { phase: "off", status: STATUS.off, mic: true, screen: true };
@@ -59,7 +64,27 @@ let turn = 0; // bumps on every new utterance/interrupt; stale work checks it
 let interruptNote: string | undefined;
 let afterSpeech: Phase = "listening"; // where to go when the current reply finishes playing
 
-const convo = new Conversation();
+// ---- the AI behind Glimpse ---------------------------------------------------
+// Rebuilt whenever the provider, model, address or key changes.
+let current: { sig: string; brain: Brain } | null = null;
+// Every request goes through recordingFetch, which keeps a local copy when that setting is on.
+const sendFetch = recordingFetch(() => getSettings().keepSentLog);
+
+function brain(): Brain {
+  const s = getSettings();
+  const key = getApiKey();
+  const sig = JSON.stringify([s.provider, s.model, s.baseURL, key]);
+  if (current?.sig !== sig) {
+    current?.brain.reset();
+    const p = getProvider(s.provider);
+    const b = p.kind === "anthropic" ? new ClaudeBrain(p, s.model, key, sendFetch) : new OpenAICompatBrain(p, s.model, s.baseURL, key, sendFetch);
+    current = { sig, brain: b };
+    log(`using ${p.label}${s.model ? `, model ${s.model}` : ""}`);
+  }
+  return current.brain;
+}
+
+const abortReply = () => current?.brain.abort();
 const speech = new Speech((progress) => {
   if (state.phase === "loading") {
     setState({ ...state, progress, status: progress < 1 ? "Getting ready… the first time takes a minute or two." : STATUS.loading });
@@ -146,9 +171,10 @@ async function startConversation() {
 function stopConversation() {
   active = false;
   turn++;
-  convo.abort();
+  abortReply();
   stopSpeaking();
   clearMarks();
+  closeCopy();
   setPhase("off", { heard: undefined });
 }
 
@@ -161,7 +187,7 @@ function cleanTranscript(text: string): string {
 async function onUtterance(audio: Float32Array) {
   if (!active) return;
   const t = ++turn;
-  convo.abort();
+  abortReply();
   const note = interruptNote;
   interruptNote = undefined;
   setPhase("thinking");
@@ -192,7 +218,8 @@ async function runTurn(t: number, text: string, note?: string) {
     await sleep(60);
     shot = null;
     try {
-      shot = await captureDisplay(activeDisplay());
+      const p = getProvider(getSettings().provider);
+      shot = await captureDisplay(activeDisplay(), p.kind === "anthropic" ? undefined : (w, h) => fitFor(p, w, h));
     } catch (err) {
       log("screen capture failed:", err);
     }
@@ -203,7 +230,7 @@ async function runTurn(t: number, text: string, note?: string) {
   const screenshot = shot === "off" ? null : shot;
 
   let firstSentence = 0;
-  const result: TurnResult = await convo.ask(
+  const result: TurnResult = await brain().ask(
     text,
     shot,
     getSettings().effort,
@@ -220,6 +247,10 @@ async function runTurn(t: number, text: string, note?: string) {
         if (t !== turn || !screenshot || !state.screen) return;
         showMarks(marks, screenshot);
       },
+      onCopy: (copy) => {
+        if (t !== turn) return;
+        showCopy(copy);
+      },
     },
     note,
   );
@@ -234,6 +265,7 @@ async function runTurn(t: number, text: string, note?: string) {
     const spoken = {
       setup: "I'm not set up yet. Please ask whoever set me up to check.",
       offline: "I can't reach the internet. Check the connection, then try again.",
+      unreachable: "I can't reach the AI program on this computer. Please check that it's running.",
       busy: "I'm busy right now. Try again in a moment.",
       other: "Something went wrong on my end. Please ask again.",
     }[result.reason];
@@ -317,6 +349,58 @@ function ensureOverlay(d: Display): BrowserWindow {
   return overlay;
 }
 
+// ---- the copy box ------------------------------------------------------------
+// Text to paste (an email, a search, some code) in a small window above the
+// talk window. It never takes focus by itself, so the person's cursor stays put.
+const COPY_W = 460;
+let copyHeight = 220;
+let copyLoaded: Promise<void> = Promise.resolve();
+
+function placeCopy() {
+  if (!copyWin || copyWin.isDestroyed() || !pill) return;
+  const p = pill.getBounds();
+  const area = screen.getDisplayMatching(p).workArea;
+  const height = Math.min(copyHeight, p.y - area.y - 8);
+  copyWin.setBounds({ x: p.x + p.width - COPY_W, y: p.y - height + 4, width: COPY_W, height });
+}
+
+function showCopy(copy: CopyText) {
+  log(`copy box: ${copy.title ?? "(untitled)"}, ${copy.text.length} chars`);
+  if (!copyWin || copyWin.isDestroyed()) {
+    copyWin = new BrowserWindow({
+      width: COPY_W,
+      height: copyHeight,
+      show: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: "#00000000",
+      resizable: false,
+      maximizable: false,
+      minimizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      title: "Glimpse: text to copy",
+      icon: ICON,
+      webPreferences: { preload: PRELOAD, sandbox: true, contextIsolation: true },
+    });
+    copyWin.setAlwaysOnTop(true, "floating");
+    copyWin.on("closed", () => (copyWin = null));
+    copyLoaded = copyWin.loadURL(pageUrl("copy")).catch((err) => log("copy box failed to load:", err));
+  }
+  const win = copyWin;
+  void copyLoaded.then(() => {
+    if (win.isDestroyed()) return;
+    win.webContents.send("glimpse:copy", { ...copy, paste: process.platform === "darwin" ? "⌘+V" : "Ctrl+V" });
+    placeCopy();
+    win.showInactive();
+  });
+}
+
+function closeCopy() {
+  copyWin?.hide();
+}
+
 // ---- windows ---------------------------------------------------------------
 function createPill() {
   const W = 460;
@@ -340,6 +424,7 @@ function createPill() {
     webPreferences: { preload: PRELOAD, sandbox: true, contextIsolation: true },
   });
   pill.setAlwaysOnTop(true, "floating");
+  pill.on("moved", placeCopy);
   pill.once("ready-to-show", () => pill?.show());
   pill.webContents.on("did-finish-load", () => {
     pill?.webContents.send("glimpse:state", state);
@@ -405,7 +490,7 @@ ipcMain.on("glimpse:speech-misfire", () => {
 ipcMain.on("glimpse:interrupt", (_e, heard: string) => {
   if (!active) return;
   turn++;
-  convo.abort();
+  abortReply();
   interruptNote = heard
     ? `(They started talking while you were speaking, so your last answer was cut off. They heard: "${heard}")`
     : "(They started talking before you could answer.)";
@@ -421,6 +506,15 @@ ipcMain.on("glimpse:playback-done", (_e, t: number) => {
 ipcMain.on("glimpse:set-mic", (_e, on: boolean) => setMic(on));
 ipcMain.on("glimpse:set-screen", (_e, on: boolean) => setScreen(on));
 ipcMain.on("glimpse:open-settings", openSettings);
+ipcMain.on("copy:write", (_e, text: string) => {
+  clipboard.writeText(text);
+  log(`copied ${text.length} chars`);
+});
+ipcMain.on("copy:close", closeCopy);
+ipcMain.on("copy:height", (_e, h: number) => {
+  copyHeight = Math.max(120, Math.min(Math.ceil(h), 460));
+  placeCopy();
+});
 ipcMain.on("glimpse:quit", () => app.quit());
 
 ipcMain.handle("settings:get", () => getSettings());
@@ -428,6 +522,7 @@ ipcMain.handle("settings:update", (_e, patch: Partial<Settings>) => {
   const before = getSettings().hotkey;
   const s = updateSettings(patch);
   if (s.hotkey !== before) registerHotkey(before);
+  if (state.phase === "needs-setup") setPhase(active ? "listening" : "off");
   pill?.webContents.send("glimpse:settings", s);
   return s;
 });
@@ -436,7 +531,25 @@ ipcMain.handle("settings:set-key", (_e, key: string) => {
   if (state.phase === "needs-setup") setPhase(active ? "listening" : "off");
   return getSettings();
 });
-ipcMain.handle("settings:test", () => convo.testConnection());
+ipcMain.handle("settings:test", () => brain().testConnection());
+ipcMain.handle("settings:providers", () => PROVIDER_INFO);
+ipcMain.handle("settings:list-models", async (): Promise<{ ok: boolean; models: string[]; message?: string }> => {
+  const s = getSettings();
+  const p = getProvider(s.provider);
+  try {
+    const models = p.kind === "anthropic" ? await listClaudeModels(getApiKey(), sendFetch) : await listOpenAIModels(s.baseURL, getApiKey(), sendFetch);
+    return { ok: true, models };
+  } catch (err) {
+    return { ok: false, models: [], message: `Couldn't load the list: ${err instanceof Error ? err.message : String(err)}` };
+  }
+});
+ipcMain.handle("sent-log:count", () => sentLogCount());
+ipcMain.handle("sent-log:open", () => shell.openPath(sentLogFolder()));
+ipcMain.handle("sent-log:clear", () => {
+  clearSentLog();
+  log("deleted the privacy log");
+  return sentLogCount();
+});
 ipcMain.handle("settings:preview-voice", async (_e, voice: string, speed: number) => {
   const audio = await speech.synthesize("Hi! This is how I'll sound when I help you.", voice, speed);
   pill?.webContents.send("glimpse:audio", { turn: -1, text: "", last: true, ...audio } satisfies AudioChunk);

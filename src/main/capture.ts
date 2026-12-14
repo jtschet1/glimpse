@@ -52,7 +52,10 @@ export function activeDisplay(): Display {
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 }
 
-export async function captureDisplay(display: Display): Promise<Screenshot> {
+/** Picks the size to send for a captured image of `width` x `height` pixels. */
+export type Fit = (width: number, height: number) => { width: number; height: number };
+
+export async function captureDisplay(display: Display, fit: Fit = fittedSize): Promise<Screenshot> {
   const all = screen.getAllDisplays();
   const sf = display.scaleFactor;
   const physical = {
@@ -101,7 +104,7 @@ export async function captureDisplay(display: Display): Promise<Screenshot> {
   }
 
   const size = image.getSize();
-  const target = fittedSize(size.width, size.height);
+  const target = fit(size.width, size.height);
   if (target.width !== size.width || target.height !== size.height) {
     image = image.resize({ width: target.width, height: target.height, quality: "best" });
   }

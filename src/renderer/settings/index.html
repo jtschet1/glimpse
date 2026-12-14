@@ -9,22 +9,29 @@
   <body>
     <main>
       <h1>Glimpse settings</h1>
-      <p class="lede">This page is for whoever sets Glimpse up. The person you're helping only needs the big button.</p>
+      <p class="lede">Choose the AI Glimpse uses and how it sounds. Once it's set up, the big button is all anyone needs.</p>
 
       <section>
-        <h2>Connect to Claude</h2>
-        <p class="hint">
-          Paste an Anthropic API key from the Claude Console. It is stored encrypted on this computer. If this computer
-          already has a key in <code>ANTHROPIC_API_KEY</code> or a sign-in from <code>ant auth login</code>, you can
-          leave this empty.
-        </p>
-        <div class="row">
-          <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
-          <button id="save-key">Save</button>
+        <h2>AI provider</h2>
+        <label>Which AI Glimpse uses <select id="provider"></select></label>
+        <p class="local-note" id="local-note" hidden>Runs on this computer: screenshots and words never leave it.</p>
+        <p class="hint" id="provider-help"></p>
+        <label id="url-row">Server address <input id="base-url" type="text" spellcheck="false" /></label>
+        <div id="key-block" class="stack">
+          <label for="key" class="inline">API key <span id="key-optional" class="muted">(optional)</span></label>
+          <div class="row">
+            <input id="key" type="password" placeholder="Paste the key" autocomplete="off" spellcheck="false" />
+            <button id="save-key">Save</button>
+          </div>
+          <div class="row">
+            <span id="key-state" class="pill"></span>
+            <button id="remove-key" class="link">Remove key</button>
+          </div>
         </div>
+        <label>Model <input id="model" type="text" list="model-list" spellcheck="false" placeholder="Pick or type a model name" /></label>
+        <datalist id="model-list"></datalist>
         <div class="row">
-          <span id="key-state" class="pill"></span>
-          <button id="remove-key" class="link">Remove key</button>
+          <button id="load-models">Load model list</button>
           <span class="spacer"></span>
           <button id="test">Test connection</button>
         </div>
@@ -41,7 +48,7 @@
       <section>
         <h2>Conversation</h2>
         <label class="check"><input id="barge" type="checkbox" /> Let them interrupt Glimpse by talking over it</label>
-        <label
+        <label id="effort-row"
           >How carefully Glimpse thinks
           <select id="effort">
             <option value="low">Quick (best for conversation)</option>
@@ -51,6 +58,23 @@
         </label>
         <label>Keyboard shortcut to start and stop <input id="hotkey" type="text" spellcheck="false" /></label>
         <p class="hint">Uses Electron's accelerator format, for example <code>CommandOrControl+Alt+G</code>.</p>
+      </section>
+
+      <section>
+        <h2>Privacy check</h2>
+        <label class="check"><input id="sent-log" type="checkbox" /> Keep a copy of everything sent to the AI</label>
+        <p class="hint">
+          Saves each request on this computer as it leaves Glimpse: the exact screenshot and words. Use it to check
+          what Glimpse sends, for example that nothing is sent while the Screen switch is off. Copies are deleted after
+          7 days. The API key is never saved. The screenshots can show private things, so leave this off when you're
+          not checking.
+        </p>
+        <div class="row">
+          <span id="sent-count" class="pill"></span>
+          <span class="spacer"></span>
+          <button id="open-sent">Open folder</button>
+          <button id="clear-sent" class="link">Delete all copies</button>
+        </div>
       </section>
 
       <section class="foot">

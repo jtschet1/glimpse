@@ -160,4 +160,5 @@ button { -webkit-app-region: no-drag; font: inherit; cursor: pointer; }
   place-items: center;
 }
 .mini:hover { background: #f1ece6; color: var(--ink); }
+#quit:hover { background: #fdecea; color: #b3261e; }
 .mini svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }

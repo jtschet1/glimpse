@@ -1,6 +1,6 @@
 // The small, explicit API the windows get. They never touch Node or the API key.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
-import type { AudioChunk, Mark, Settings, UiState } from "../shared/types";
+import type { AudioChunk, CopyText, Mark, ProviderInfo, Settings, UiState } from "../shared/types";
 
 function on<T>(channel: string, cb: (value: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, value: T) => cb(value);
@@ -30,6 +30,12 @@ const api = {
   openSettings: () => ipcRenderer.send("glimpse:open-settings"),
   quit: () => ipcRenderer.send("glimpse:quit"),
 
+  // Copy box
+  onCopy: (cb: (c: CopyText & { paste: string }) => void) => on("glimpse:copy", cb),
+  copyText: (text: string) => ipcRenderer.send("copy:write", text),
+  closeCopy: () => ipcRenderer.send("copy:close"),
+  copyHeight: (px: number) => ipcRenderer.send("copy:height", px),
+
   // Overlay
   onMarks: (cb: (marks: Mark[]) => void) => on("glimpse:marks", cb),
   onClear: (cb: () => void) => on("glimpse:clear", cb),
@@ -39,6 +45,11 @@ const api = {
   updateSettings: (patch: Partial<Settings>): Promise<Settings> => ipcRenderer.invoke("settings:update", patch),
   setApiKey: (key: string): Promise<Settings> => ipcRenderer.invoke("settings:set-key", key),
   testConnection: (): Promise<{ ok: boolean; message: string }> => ipcRenderer.invoke("settings:test"),
+  providers: (): Promise<ProviderInfo[]> => ipcRenderer.invoke("settings:providers"),
+  listModels: (): Promise<{ ok: boolean; models: string[]; message?: string }> => ipcRenderer.invoke("settings:list-models"),
+  sentLogCount: (): Promise<number> => ipcRenderer.invoke("sent-log:count"),
+  openSentLog: (): Promise<string> => ipcRenderer.invoke("sent-log:open"),
+  clearSentLog: (): Promise<number> => ipcRenderer.invoke("sent-log:clear"),
   previewVoice: (voice: string, speed: number): Promise<void> => ipcRenderer.invoke("settings:preview-voice", voice, speed),
 };
 

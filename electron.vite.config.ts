@@ -37,6 +37,7 @@ export default defineConfig({
           pill: resolve("src/renderer/pill/index.html"),
           overlay: resolve("src/renderer/overlay/index.html"),
           settings: resolve("src/renderer/settings/index.html"),
+          copy: resolve("src/renderer/copy/index.html"),
         },
       },
     },

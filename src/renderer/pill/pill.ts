@@ -75,6 +75,7 @@ g.onLooked(() => {
 
 $("talk").addEventListener("click", () => g.toggle());
 $("settings").addEventListener("click", () => g.openSettings());
+$("quit").addEventListener("click", () => g.quit());
 
 // ---- Claude's voice ----------------------------------------------------------
 const audioCtx = new AudioContext();

@@ -26,3 +26,9 @@ button.link { border: none; background: none; color: var(--muted); text-decorati
 .result.bad { color: #b3261e; }
 .foot { background: none; border: none; padding: 0; align-items: flex-start; }
 .danger { color: #b3261e; }
+.stack { display: flex; flex-direction: column; gap: 6px; }
+.muted { color: var(--muted); font-weight: 400; }
+.local-note { margin: 0; padding: 8px 12px; border-radius: 8px; background: #e2f4e8; color: #1d6b3d; font-size: 14px; font-weight: 600; }
+#load-models { white-space: nowrap; }
+[hidden] { display: none !important; }
+label.inline { display: block; }

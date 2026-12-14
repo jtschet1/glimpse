@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>Glimpse: text to copy</title>
+    <link rel="stylesheet" href="./copy.css" />
+  </head>
+  <body>
+    <main class="box" id="box">
+      <header>
+        <h1 id="title">Text to copy</h1>
+        <button id="close" class="close" title="Close" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </header>
+      <pre id="text" class="text" tabindex="0"></pre>
+      <footer>
+        <button id="copy" class="copy">
+          <svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="8.5" y="8.5" width="11" height="12" rx="2" /><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" />
+          </svg>
+          <svg class="i-done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          <span id="copy-label">Copy</span>
+        </button>
+        <p class="hint" id="hint"></p>
+      </footer>
+    </main>
+    <script type="module" src="./copy.ts"></script>
+  </body>
+</html>
