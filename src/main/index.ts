@@ -1,0 +1,461 @@
+// Glimpse main process: owns the windows, the conversation state, the local
+// speech models and the screen overlay.
+import { app, BrowserWindow, globalShortcut, ipcMain, net, protocol, screen, session, type Display } from "electron";
+import { join, normalize, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import { activeDisplay, captureDisplay, type Screenshot } from "./capture";
+import { Conversation, type RawMark, type TurnResult } from "./claude";
+import { getSettings, setApiKey, updateSettings } from "./settings";
+import { Speech } from "./speech";
+import type { AudioChunk, Mark, Phase, Settings, UiState } from "../shared/types";
+
+const log = (...a: unknown[]) => console.log("[glimpse]", ...a);
+
+// ---- startup flags (for development) ---------------------------------------
+const argv = process.argv;
+const DEMO = argv.includes("--demo"); // draw sample marks and speak, no Claude needed
+// --ask "text" (repeatable): run turns with this text instead of the microphone
+const DEBUG_ASKS = argv.flatMap((a, i) => (a === "--ask" && argv[i + 1] ? [argv[i + 1]] : []));
+
+if (process.platform === "linux") app.commandLine.appendSwitch("enable-transparent-visuals");
+app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
+
+// Packaged builds serve the windows from glimpse://app/ so fetch() and audio
+// worklets work the same as in development.
+protocol.registerSchemesAsPrivileged([
+  { scheme: "glimpse", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } },
+]);
+
+const RENDERER_DIR = join(import.meta.dirname, "../renderer");
+const PRELOAD = join(import.meta.dirname, "../preload/index.cjs");
+const ICON = join(RENDERER_DIR, "icon.png");
+
+function pageUrl(name: "pill" | "overlay" | "settings"): string {
+  const dev = process.env.ELECTRON_RENDERER_URL;
+  return dev ? `${dev}/${name}/index.html` : `glimpse://app/${name}/index.html`;
+}
+
+// ---- state -----------------------------------------------------------------
+const STATUS: Record<Phase, string> = {
+  off: "Tap the button to talk with Claude",
+  loading: "Getting ready…",
+  listening: "I'm listening. Ask me anything about your screen.",
+  hearing: "Listening…",
+  thinking: "Let me take a look…",
+  speaking: "",
+  "needs-setup": "Glimpse isn't connected to Claude yet. Please ask the person who set it up.",
+  error: "Something went wrong.",
+};
+
+let pill: BrowserWindow | null = null;
+let overlay: BrowserWindow | null = null;
+let settingsWin: BrowserWindow | null = null;
+let overlayLoaded: Promise<void> = Promise.resolve();
+
+let state: UiState = { phase: "off", status: STATUS.off };
+let active = false; // conversation switched on
+let micReady = false;
+let turn = 0; // bumps on every new utterance/interrupt; stale work checks it
+let interruptNote: string | undefined;
+let afterSpeech: Phase = "listening"; // where to go when the current reply finishes playing
+
+const convo = new Conversation();
+const speech = new Speech((progress) => {
+  if (state.phase === "loading") {
+    setState({ ...state, progress, status: progress < 1 ? "Getting ready… the first time takes a minute or two." : STATUS.loading });
+  }
+});
+
+function setState(next: UiState) {
+  state = next;
+  pill?.webContents.send("glimpse:state", state);
+}
+
+function setPhase(phase: Phase, extra: Partial<UiState> = {}) {
+  setState({ phase, status: STATUS[phase], heard: state.heard, ...extra });
+}
+
+// ---- speaking --------------------------------------------------------------
+let ttsChain: Promise<void> = Promise.resolve();
+
+/** Queues text to be spoken for turn `t`. An empty text marks the end of the reply. */
+function say(t: number, text: string, last = false) {
+  ttsChain = ttsChain
+    .then(async () => {
+      if (t !== turn || !active) return;
+      let chunk: AudioChunk = { turn: t, text, samples: new Float32Array(0), sampleRate: 24000, last };
+      if (text) {
+        const started = Date.now();
+        const audio = await speech.synthesize(text, getSettings().voice, getSettings().speed);
+        if (t !== turn || !active) return; // interrupted while synthesizing
+        log(`voice ${Date.now() - started}ms for ${(audio.samples.length / audio.sampleRate).toFixed(1)}s: ${text}`);
+        chunk = { ...chunk, ...audio };
+        if (state.phase === "thinking" || state.phase === "listening") setPhase("speaking");
+      }
+      pill?.webContents.send("glimpse:audio", chunk);
+    })
+    .catch((err) => log("voice failed:", err));
+}
+
+function stopSpeaking() {
+  pill?.webContents.send("glimpse:stop-audio");
+}
+
+// ---- the conversation loop -------------------------------------------------
+async function startConversation() {
+  if (active) return;
+  active = true;
+  afterSpeech = "listening";
+  setPhase("loading", { heard: undefined, progress: undefined });
+  try {
+    await speech.ready();
+  } catch (err) {
+    log("models failed to load:", err);
+    active = false;
+    setPhase("error", { status: "Glimpse couldn't get its voice ready. Check the internet connection and try again." });
+    return;
+  }
+  await waitFor(() => micReady || !active);
+  if (!active) return;
+  setPhase("listening");
+  const t = ++turn;
+  say(t, "Hi! I'm here, and I can see your screen. What can I help you with?");
+  say(t, "", true);
+}
+
+function stopConversation() {
+  active = false;
+  turn++;
+  convo.abort();
+  stopSpeaking();
+  clearMarks();
+  setPhase("off", { heard: undefined });
+}
+
+/** Whisper writes things like "[BLANK_AUDIO]" or "(music)" for non-speech. */
+function cleanTranscript(text: string): string {
+  const t = text.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*/g, " ").replace(/\s+/g, " ").trim();
+  return /[a-z0-9]/i.test(t) ? t : "";
+}
+
+async function onUtterance(audio: Float32Array) {
+  if (!active) return;
+  const t = ++turn;
+  convo.abort();
+  const note = interruptNote;
+  interruptNote = undefined;
+  setPhase("thinking");
+  const started = Date.now();
+  let text = "";
+  try {
+    text = cleanTranscript(await speech.transcribe(audio));
+  } catch (err) {
+    log("transcription failed:", err);
+  }
+  log(`heard in ${Date.now() - started}ms (${(audio.length / 16000).toFixed(1)}s of audio): ${JSON.stringify(text)}`);
+  if (t !== turn) return;
+  if (!text) {
+    setPhase("listening");
+    return;
+  }
+  await runTurn(t, text, note);
+}
+
+async function runTurn(t: number, text: string, note?: string) {
+  const started = Date.now();
+  setPhase("thinking", { heard: text });
+
+  // Hide the last turn's marks so Claude sees the screen as it really is.
+  clearMarks();
+  await sleep(60);
+  let shot: Screenshot | null = null;
+  try {
+    shot = await captureDisplay(activeDisplay());
+  } catch (err) {
+    log("screen capture failed:", err);
+  }
+  log(`captured ${shot ? `${shot.width}x${shot.height}` : "nothing"} in ${Date.now() - started}ms`);
+  if (t !== turn) return;
+
+  let firstSentence = 0;
+  const result: TurnResult = await convo.ask(
+    text,
+    shot,
+    getSettings().effort,
+    {
+      onSentence: (s) => {
+        if (t !== turn) return;
+        if (!firstSentence) {
+          firstSentence = Date.now();
+          log(`first sentence after ${firstSentence - started}ms`);
+        }
+        say(t, s);
+      },
+      onMarks: (marks) => {
+        if (t !== turn || !shot) return;
+        showMarks(marks, shot);
+      },
+    },
+    note,
+  );
+  log(`turn ${t} ${result.kind}${result.kind === "error" ? ` (${result.reason}: ${result.detail})` : ""} after ${Date.now() - started}ms`);
+  if (t !== turn) return;
+
+  afterSpeech = "listening";
+  if (result.kind === "aborted") return;
+  if (result.kind === "refused") {
+    say(t, "I'm sorry, I can't help with that one.");
+  } else if (result.kind === "error") {
+    const spoken = {
+      setup: "I'm not connected to Claude yet. Please ask the person who set me up to take a look.",
+      offline: "I can't reach the internet right now. Please check that the computer is connected, then try again.",
+      busy: "I'm a little busy right now. Please try again in a moment.",
+      other: "Sorry, something went wrong on my end. Please try asking again.",
+    }[result.reason];
+    if (result.reason === "setup") afterSpeech = "needs-setup";
+    say(t, spoken);
+  }
+  // (An empty reply means Claude judged the speech wasn't meant for it: stay quiet.)
+  say(t, "", true);
+}
+
+// ---- overlay marks ---------------------------------------------------------
+function showMarks(raw: RawMark[], shot: Screenshot) {
+  const d = shot.display;
+  const kx = d.bounds.width / shot.width;
+  const ky = d.bounds.height / shot.height;
+  const marks: Mark[] = raw.map((m) => {
+    if (m.type === "box") return { type: "box", x: m.x * kx, y: m.y * ky, width: m.width! * kx, height: m.height! * ky, label: m.label };
+    if (m.type === "circle") return { type: "circle", x: m.x * kx, y: m.y * ky, radius: m.radius! * kx, label: m.label };
+    return { type: "arrow", x: m.x * kx, y: m.y * ky, label: m.label };
+  });
+  const win = ensureOverlay(d);
+  void overlayLoaded.then(() => {
+    if (win.isDestroyed()) return;
+    win.webContents.send("glimpse:marks", marks);
+    win.showInactive();
+    win.setAlwaysOnTop(true, "screen-saver");
+  });
+}
+
+function clearMarks() {
+  if (!overlay) return;
+  overlay.webContents.send("glimpse:clear");
+  overlay.hide(); // hidden when empty: never risk covering the screen
+}
+
+function ensureOverlay(d: Display): BrowserWindow {
+  if (!overlay || overlay.isDestroyed()) {
+    overlay = new BrowserWindow({
+      ...d.bounds,
+      show: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: "#00000000",
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      focusable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      enableLargerThanScreen: true,
+      webPreferences: { preload: PRELOAD, sandbox: true, contextIsolation: true },
+    });
+    overlay.setIgnoreMouseEvents(true);
+    overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    overlayLoaded = overlay.loadURL(pageUrl("overlay")).catch((err) => log("overlay failed to load:", err));
+  } else {
+    overlay.setBounds(d.bounds);
+  }
+  return overlay;
+}
+
+// ---- windows ---------------------------------------------------------------
+function createPill() {
+  const W = 460;
+  const H = 188;
+  const area = screen.getPrimaryDisplay().workArea;
+  pill = new BrowserWindow({
+    width: W,
+    height: H,
+    x: area.x + area.width - W - 24,
+    y: area.y + area.height - H - 24,
+    title: "Glimpse",
+    icon: ICON,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    show: false,
+    webPreferences: { preload: PRELOAD, sandbox: true, contextIsolation: true },
+  });
+  pill.setAlwaysOnTop(true, "floating");
+  pill.once("ready-to-show", () => pill?.show());
+  pill.webContents.on("did-finish-load", () => {
+    pill?.webContents.send("glimpse:state", state);
+    pill?.webContents.send("glimpse:settings", getSettings());
+  });
+  pill.on("closed", () => app.quit());
+  pill.webContents.on("console-message", (e) => {
+    if (e.level === "warning" || e.level === "error" || !app.isPackaged) log(`talk window ${e.level}: ${e.message}`);
+  });
+  void pill.loadURL(pageUrl("pill"));
+}
+
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    settingsWin.focus();
+    return;
+  }
+  settingsWin = new BrowserWindow({
+    width: 560,
+    height: 720,
+    title: "Glimpse settings",
+    icon: ICON,
+    autoHideMenuBar: true,
+    webPreferences: { preload: PRELOAD, sandbox: true, contextIsolation: true },
+  });
+  void settingsWin.loadURL(pageUrl("settings"));
+}
+
+function registerHotkey(previous?: string) {
+  if (previous) globalShortcut.unregister(previous);
+  const key = getSettings().hotkey;
+  try {
+    if (!globalShortcut.register(key, toggleConversation)) {
+      log(`could not register hotkey ${key}`);
+    }
+  } catch (err) {
+    log(`invalid hotkey ${key}:`, err);
+  }
+}
+
+// ---- IPC -------------------------------------------------------------------
+function toggleConversation() {
+  // After an error the button reads "Try again": restart rather than stop.
+  if (active && (state.phase === "error" || state.phase === "needs-setup")) stopConversation();
+  if (active) stopConversation();
+  else void startConversation();
+}
+
+ipcMain.on("glimpse:toggle", toggleConversation);
+ipcMain.on("glimpse:mic-ready", () => (micReady = true));
+ipcMain.on("glimpse:mic-failed", (_e, message: string) => {
+  micReady = false;
+  log("microphone failed:", message);
+  active = false;
+  setPhase("error", { status: "I can't hear you: the microphone isn't working. Check that one is plugged in." });
+});
+ipcMain.on("glimpse:speech-start", () => {
+  if (active && state.phase === "listening") setPhase("hearing");
+});
+ipcMain.on("glimpse:speech-misfire", () => {
+  if (state.phase === "hearing") setPhase("listening");
+});
+ipcMain.on("glimpse:interrupt", (_e, heard: string) => {
+  if (!active) return;
+  turn++;
+  convo.abort();
+  interruptNote = heard
+    ? `(They started talking while you were speaking, so your last answer was cut off. They heard: "${heard}")`
+    : "(They started talking before you could answer.)";
+  setPhase("hearing");
+});
+ipcMain.on("glimpse:utterance", (_e, audio: Float32Array) => void onUtterance(audio));
+ipcMain.on("glimpse:playback-done", (_e, t: number) => {
+  if (t === turn && active && (state.phase === "speaking" || state.phase === "listening")) setPhase(afterSpeech);
+});
+ipcMain.on("glimpse:open-settings", openSettings);
+ipcMain.on("glimpse:quit", () => app.quit());
+
+ipcMain.handle("settings:get", () => getSettings());
+ipcMain.handle("settings:update", (_e, patch: Partial<Settings>) => {
+  const before = getSettings().hotkey;
+  const s = updateSettings(patch);
+  if (s.hotkey !== before) registerHotkey(before);
+  pill?.webContents.send("glimpse:settings", s);
+  return s;
+});
+ipcMain.handle("settings:set-key", (_e, key: string) => {
+  setApiKey(key);
+  if (state.phase === "needs-setup") setPhase(active ? "listening" : "off");
+  return getSettings();
+});
+ipcMain.handle("settings:test", () => convo.testConnection());
+ipcMain.handle("settings:preview-voice", async (_e, voice: string, speed: number) => {
+  const audio = await speech.synthesize("Hi! This is how I'll sound when I help you.", voice, speed);
+  pill?.webContents.send("glimpse:audio", { turn: -1, text: "", last: true, ...audio } satisfies AudioChunk);
+});
+
+// ---- helpers ---------------------------------------------------------------
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(cond: () => boolean) {
+  while (!cond()) await sleep(50);
+}
+
+async function runDevFlags() {
+  if (DEMO) {
+    await startConversation();
+    await sleep(5000);
+    const d = screen.getPrimaryDisplay();
+    const cx = d.bounds.width / 2;
+    const cy = d.bounds.height / 2;
+    const shot = { width: d.bounds.width, height: d.bounds.height, display: d } as Screenshot;
+    showMarks(
+      [
+        { type: "arrow", x: cx - 260, y: cy, label: "Click here" },
+        { type: "box", x: cx - 60, y: cy - 40, width: 240, height: 80, label: "Your messages" },
+        { type: "circle", x: cx + 360, y: cy, radius: 40 },
+      ],
+      shot,
+    );
+    const t = turn;
+    say(t, "This is a demo. See the arrow, the box and the circle I drew?");
+    say(t, "", true);
+  }
+  if (DEBUG_ASKS.length) {
+    await startConversation();
+    for (const text of DEBUG_ASKS) {
+      await sleep(4500);
+      await runTurn(++turn, text);
+    }
+  }
+}
+
+// ---- app lifecycle ---------------------------------------------------------
+app.whenReady().then(async () => {
+  protocol.handle("glimpse", (req) => {
+    const path = normalize(join(RENDERER_DIR, decodeURIComponent(new URL(req.url).pathname)));
+    if (!path.startsWith(RENDERER_DIR + sep)) return new Response("not found", { status: 404 });
+    return net.fetch(pathToFileURL(path).toString());
+  });
+
+  // Only the microphone (never the camera) may be used, and only by our own pages.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    const types = (details as { mediaTypes?: string[] }).mediaTypes ?? [];
+    callback(permission === "media" && types.every((t) => t === "audio"));
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === "media");
+
+  // Linux compositors need a moment before transparent windows work reliably.
+  if (process.platform === "linux") await sleep(300);
+  createPill();
+  ensureOverlay(screen.getPrimaryDisplay()); // ready ahead of the first marks
+  registerHotkey();
+
+  // Start loading the speech models right away so they're ready when needed.
+  speech.ready().catch((err) => log("models failed to load:", err));
+  void runDevFlags();
+});
+
+app.on("child-process-gone", (_e, d) => log(`child process gone: ${d.type} ${d.name ?? ""} ${d.reason} (${d.exitCode})`));
+app.on("render-process-gone", (_e, _wc, d) => log(`window process gone: ${d.reason} (${d.exitCode})`));
+
+app.on("will-quit", () => {
+  globalShortcut.unregisterAll();
+  speech.dispose();
+});
+app.on("window-all-closed", () => app.quit());

@@ -1,0 +1,74 @@
+{
+  "name": "glimpse",
+  "version": "0.1.0",
+  "description": "Talk to Claude while it looks at your screen and points things out.",
+  "main": "./out/main/index.js",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "postinstall": "node scripts/copy-vad-assets.mjs",
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dist:linux": "electron-vite build && electron-builder --linux"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@huggingface/transformers": "^3.8.1",
+    "kokoro-js": "^1.2.1"
+  },
+  "devDependencies": {
+    "@ricky0123/vad-web": "^0.0.31",
+    "@types/node": "^26.6.12",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "onnxruntime-web": "^1.31.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "author": "Glimpse",
+  "build": {
+    "appId": "app.glimpse.desktop",
+    "productName": "Glimpse",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**",
+      "package.json",
+      "!node_modules/onnxruntime-node/bin/napi-v3/{darwin,win32}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v3/linux/arm64/**",
+      "!node_modules/onnxruntime-node/bin/napi-v3/linux/x64/libonnxruntime_providers_{cuda,tensorrt}.so",
+      "!node_modules/@huggingface/transformers/node_modules/onnxruntime-web/**",
+      "!node_modules/@img/sharp-*musl*/**",
+      "!node_modules/onnxruntime-web/**",
+      "!node_modules/@huggingface/transformers/dist/{ort-wasm*,transformers.js,transformers.min.js,transformers.web*}",
+      "!node_modules/@huggingface/transformers/{src,types}/**",
+      "!node_modules/@anthropic-ai/sdk/src/**",
+      "!node_modules/kokoro-js/dist/kokoro.web.js",
+      "!**/*.{map,d.ts,d.mts,md}"
+    ],
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/**",
+      "node_modules/sharp/**",
+      "node_modules/@img/**"
+    ],
+    "linux": {
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "executableName": "glimpse",
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "maintainer": "Glimpse",
+      "synopsis": "Talk to Claude while it looks at your screen",
+      "description": "Press one button and talk. Claude sees your screen, answers out loud, and points things out with arrows and circles.",
+      "syncDesktopName": true
+    }
+  },
+  "desktopName": "glimpse.desktop"
+}

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <title>Glimpse settings</title>
+    <link rel="stylesheet" href="./settings.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Glimpse settings</h1>
+      <p class="lede">This page is for whoever sets Glimpse up. The person you're helping only needs the big button.</p>
+
+      <section>
+        <h2>Connect to Claude</h2>
+        <p class="hint">
+          Paste an Anthropic API key from the Claude Console. It is stored encrypted on this computer. If this computer
+          already has a key in <code>ANTHROPIC_API_KEY</code> or a sign-in from <code>ant auth login</code>, you can
+          leave this empty.
+        </p>
+        <div class="row">
+          <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+          <button id="save-key">Save</button>
+        </div>
+        <div class="row">
+          <span id="key-state" class="pill"></span>
+          <button id="remove-key" class="link">Remove key</button>
+          <span class="spacer"></span>
+          <button id="test">Test connection</button>
+        </div>
+        <p id="test-result" class="result" aria-live="polite"></p>
+      </section>
+
+      <section>
+        <h2>Voice</h2>
+        <label>Who Claude sounds like <select id="voice"></select></label>
+        <label>Speaking speed <input id="speed" type="range" min="0.7" max="1.3" step="0.05" /> <span id="speed-val"></span></label>
+        <button id="preview">Play a sample</button>
+      </section>
+
+      <section>
+        <h2>Conversation</h2>
+        <label class="check"><input id="barge" type="checkbox" /> Let them interrupt Claude by talking over it</label>
+        <label
+          >How carefully Claude thinks
+          <select id="effort">
+            <option value="low">Quick (best for conversation)</option>
+            <option value="medium">Balanced</option>
+            <option value="high">Careful (slower)</option>
+          </select>
+        </label>
+        <label>Keyboard shortcut to start and stop <input id="hotkey" type="text" spellcheck="false" /></label>
+        <p class="hint">Uses Electron's accelerator format, for example <code>CommandOrControl+Alt+G</code>.</p>
+      </section>
+
+      <section class="foot">
+        <button id="quit" class="danger">Quit Glimpse</button>
+      </section>
+    </main>
+    <script type="module" src="./settings.ts"></script>
+  </body>
+</html>

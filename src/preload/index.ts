@@ -1,0 +1,42 @@
+// The small, explicit API the windows get. They never touch Node or the API key.
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import type { AudioChunk, Mark, Settings, UiState } from "../shared/types";
+
+function on<T>(channel: string, cb: (value: T) => void): () => void {
+  const listener = (_e: IpcRendererEvent, value: T) => cb(value);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
+const api = {
+  // Talk window
+  onState: (cb: (s: UiState) => void) => on("glimpse:state", cb),
+  onAudio: (cb: (a: AudioChunk) => void) => on("glimpse:audio", cb),
+  onStopAudio: (cb: () => void) => on("glimpse:stop-audio", cb),
+  onSettings: (cb: (s: Settings) => void) => on("glimpse:settings", cb),
+  toggle: () => ipcRenderer.send("glimpse:toggle"),
+  micReady: () => ipcRenderer.send("glimpse:mic-ready"),
+  micFailed: (message: string) => ipcRenderer.send("glimpse:mic-failed", message),
+  speechStart: () => ipcRenderer.send("glimpse:speech-start"),
+  speechMisfire: () => ipcRenderer.send("glimpse:speech-misfire"),
+  /** The person started talking over Claude. `heard` is what was played so far. */
+  interrupt: (heard: string) => ipcRenderer.send("glimpse:interrupt", heard),
+  utterance: (audio: Float32Array) => ipcRenderer.send("glimpse:utterance", audio),
+  playbackDone: (turn: number) => ipcRenderer.send("glimpse:playback-done", turn),
+  openSettings: () => ipcRenderer.send("glimpse:open-settings"),
+  quit: () => ipcRenderer.send("glimpse:quit"),
+
+  // Overlay
+  onMarks: (cb: (marks: Mark[]) => void) => on("glimpse:marks", cb),
+  onClear: (cb: () => void) => on("glimpse:clear", cb),
+
+  // Settings window
+  getSettings: (): Promise<Settings> => ipcRenderer.invoke("settings:get"),
+  updateSettings: (patch: Partial<Settings>): Promise<Settings> => ipcRenderer.invoke("settings:update", patch),
+  setApiKey: (key: string): Promise<Settings> => ipcRenderer.invoke("settings:set-key", key),
+  testConnection: (): Promise<{ ok: boolean; message: string }> => ipcRenderer.invoke("settings:test"),
+  previewVoice: (voice: string, speed: number): Promise<void> => ipcRenderer.invoke("settings:preview-voice", voice, speed),
+};
+
+export type GlimpseApi = typeof api;
+contextBridge.exposeInMainWorld("glimpse", api);

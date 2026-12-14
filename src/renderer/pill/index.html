@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; worker-src 'self' blob:; media-src 'self' blob:"
+    />
+    <title>Glimpse</title>
+    <link rel="stylesheet" href="./pill.css" />
+  </head>
+  <body>
+    <main class="card" data-phase="off">
+      <button id="talk" class="talk" aria-label="Talk to Claude">
+        <span class="ring" aria-hidden="true"></span>
+        <svg class="icon icon-mic" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="8.5" y="3" width="7" height="12" rx="3.5" />
+          <path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V21" fill="none" />
+        </svg>
+        <svg class="icon icon-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="talk-label" id="talk-label">Talk</span>
+      </button>
+
+      <section class="text" aria-live="polite">
+        <p class="status" id="status">Tap the button to talk with Claude</p>
+        <p class="caption" id="caption"></p>
+        <p class="heard" id="heard"></p>
+        <div class="progress" id="progress" hidden><div class="bar" id="bar"></div></div>
+      </section>
+
+      <nav class="corner">
+        <button id="settings" class="mini" title="Settings (for your helper)" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" />
+            <path
+              d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z"
+            />
+          </svg>
+        </button>
+      </nav>
+    </main>
+    <script type="module" src="./pill.ts"></script>
+  </body>
+</html>
