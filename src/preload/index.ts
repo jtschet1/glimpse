@@ -23,6 +23,10 @@ const api = {
   interrupt: (heard: string) => ipcRenderer.send("glimpse:interrupt", heard),
   utterance: (audio: Float32Array) => ipcRenderer.send("glimpse:utterance", audio),
   playbackDone: (turn: number) => ipcRenderer.send("glimpse:playback-done", turn),
+  /** Glimpse just took a screenshot. The overlay gets the top panel's height. */
+  onLooked: (cb: (top?: number) => void) => on("glimpse:looked", cb),
+  setMic: (on: boolean) => ipcRenderer.send("glimpse:set-mic", on),
+  setScreen: (on: boolean) => ipcRenderer.send("glimpse:set-screen", on),
   openSettings: () => ipcRenderer.send("glimpse:open-settings"),
   quit: () => ipcRenderer.send("glimpse:quit"),
 

@@ -48,6 +48,31 @@ function showCaption(text: string) {
   captionEl.textContent = text;
 }
 
+// ---- privacy switches ----------------------------------------------------------
+const micBtn = $("mic");
+const screenBtn = $("screen");
+let micAllowed = true;
+
+function renderSwitches(s: UiState) {
+  micAllowed = s.mic;
+  micBtn.setAttribute("aria-pressed", String(s.mic));
+  $("mic-label").textContent = s.mic ? "Mic on" : "Mic off";
+  screenBtn.setAttribute("aria-pressed", String(s.screen));
+  $("screen-label").textContent = s.screen ? "Sharing screen" : "Screen hidden";
+}
+
+micBtn.addEventListener("click", () => g.setMic(micBtn.getAttribute("aria-pressed") !== "true"));
+screenBtn.addEventListener("click", () => g.setScreen(screenBtn.getAttribute("aria-pressed") !== "true"));
+g.onLooked(() => {
+  screenBtn.classList.remove("looked");
+  void screenBtn.offsetWidth; // restart the animation
+  screenBtn.classList.add("looked");
+  $("screen-label").textContent = "Looked just now";
+  setTimeout(() => {
+    if (screenBtn.getAttribute("aria-pressed") === "true") $("screen-label").textContent = "Sharing screen";
+  }, 2500);
+});
+
 $("talk").addEventListener("click", () => g.toggle());
 $("settings").addEventListener("click", () => g.openSettings());
 
@@ -206,7 +231,8 @@ const MIC_PHASES: Phase[] = ["loading", "listening", "hearing", "thinking", "spe
 
 g.onState((s) => {
   render(s);
-  if (MIC_PHASES.includes(s.phase)) void startMic();
+  renderSwitches(s);
+  if (MIC_PHASES.includes(s.phase) && micAllowed) void startMic();
   else {
     void stopMic();
     if (s.phase === "off") stopAudio();

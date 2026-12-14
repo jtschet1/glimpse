@@ -27,6 +27,9 @@ export interface UiState {
   caption?: string;
   /** 0..1 while models download on first run. */
   progress?: number;
+  /** The person's mute switches: microphone, and screen sharing. */
+  mic: boolean;
+  screen: boolean;
 }
 
 export interface AudioChunk {

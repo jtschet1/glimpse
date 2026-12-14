@@ -37,13 +37,13 @@ function pageUrl(name: "pill" | "overlay" | "settings"): string {
 
 // ---- state -----------------------------------------------------------------
 const STATUS: Record<Phase, string> = {
-  off: "Tap the button to talk with Claude",
+  off: "Tap the button to talk with Glimpse",
   loading: "Getting ready…",
   listening: "I'm listening. Ask me anything about your screen.",
   hearing: "Listening…",
-  thinking: "Let me take a look…",
+  thinking: "Thinking…",
   speaking: "",
-  "needs-setup": "Glimpse isn't connected to Claude yet. Please ask the person who set it up.",
+  "needs-setup": "Glimpse isn't set up yet. Please ask the person who set it up for you.",
   error: "Something went wrong.",
 };
 
@@ -52,7 +52,7 @@ let overlay: BrowserWindow | null = null;
 let settingsWin: BrowserWindow | null = null;
 let overlayLoaded: Promise<void> = Promise.resolve();
 
-let state: UiState = { phase: "off", status: STATUS.off };
+let state: UiState = { phase: "off", status: STATUS.off, mic: true, screen: true };
 let active = false; // conversation switched on
 let micReady = false;
 let turn = 0; // bumps on every new utterance/interrupt; stale work checks it
@@ -72,7 +72,27 @@ function setState(next: UiState) {
 }
 
 function setPhase(phase: Phase, extra: Partial<UiState> = {}) {
-  setState({ phase, status: STATUS[phase], heard: state.heard, ...extra });
+  let status = STATUS[phase];
+  if (phase === "listening" && !state.mic) status = "Your microphone is off. Tap Mic to talk.";
+  if (phase === "thinking" && state.screen) status = "Looking at your screen…";
+  setState({ phase, status, heard: state.heard, mic: state.mic, screen: state.screen, ...extra });
+}
+
+/** The mute switches, like a video call's "Mute" and "Stop sharing". */
+function setMic(on: boolean) {
+  if (on === state.mic) return;
+  state = { ...state, mic: on };
+  log(`microphone ${on ? "on" : "off"}`);
+  if (!on && state.phase === "hearing") turn++; // drop whatever was being said
+  if (active && (state.phase === "listening" || state.phase === "hearing")) setPhase("listening");
+  else setState(state);
+}
+
+function setScreen(on: boolean) {
+  if (on === state.screen) return;
+  log(`screen sharing ${on ? "on" : "off"}`);
+  if (!on) clearMarks();
+  setState({ ...state, screen: on });
 }
 
 // ---- speaking --------------------------------------------------------------
@@ -115,11 +135,11 @@ async function startConversation() {
     setPhase("error", { status: "Glimpse couldn't get its voice ready. Check the internet connection and try again." });
     return;
   }
-  await waitFor(() => micReady || !active);
+  await waitFor(() => micReady || !active || !state.mic);
   if (!active) return;
   setPhase("listening");
   const t = ++turn;
-  say(t, "Hi! I'm here, and I can see your screen. What can I help you with?");
+  say(t, state.screen ? "Hi, it's Glimpse. What can I help with?" : "Hi, it's Glimpse. Screen sharing is off, so I can't see your screen yet.");
   say(t, "", true);
 }
 
@@ -167,15 +187,20 @@ async function runTurn(t: number, text: string, note?: string) {
 
   // Hide the last turn's marks so Claude sees the screen as it really is.
   clearMarks();
-  await sleep(60);
-  let shot: Screenshot | null = null;
-  try {
-    shot = await captureDisplay(activeDisplay());
-  } catch (err) {
-    log("screen capture failed:", err);
+  let shot: Screenshot | "off" | null = "off";
+  if (state.screen) {
+    await sleep(60);
+    shot = null;
+    try {
+      shot = await captureDisplay(activeDisplay());
+    } catch (err) {
+      log("screen capture failed:", err);
+    }
+    log(`captured ${shot ? `${shot.width}x${shot.height}` : "nothing"} in ${Date.now() - started}ms`);
+    if (shot) showLooked(shot.display);
   }
-  log(`captured ${shot ? `${shot.width}x${shot.height}` : "nothing"} in ${Date.now() - started}ms`);
   if (t !== turn) return;
+  const screenshot = shot === "off" ? null : shot;
 
   let firstSentence = 0;
   const result: TurnResult = await convo.ask(
@@ -192,8 +217,8 @@ async function runTurn(t: number, text: string, note?: string) {
         say(t, s);
       },
       onMarks: (marks) => {
-        if (t !== turn || !shot) return;
-        showMarks(marks, shot);
+        if (t !== turn || !screenshot || !state.screen) return;
+        showMarks(marks, screenshot);
       },
     },
     note,
@@ -204,13 +229,13 @@ async function runTurn(t: number, text: string, note?: string) {
   afterSpeech = "listening";
   if (result.kind === "aborted") return;
   if (result.kind === "refused") {
-    say(t, "I'm sorry, I can't help with that one.");
+    say(t, "I can't help with that one.");
   } else if (result.kind === "error") {
     const spoken = {
-      setup: "I'm not connected to Claude yet. Please ask the person who set me up to take a look.",
-      offline: "I can't reach the internet right now. Please check that the computer is connected, then try again.",
-      busy: "I'm a little busy right now. Please try again in a moment.",
-      other: "Sorry, something went wrong on my end. Please try asking again.",
+      setup: "I'm not set up yet. Please ask whoever set me up to check.",
+      offline: "I can't reach the internet. Check the connection, then try again.",
+      busy: "I'm busy right now. Try again in a moment.",
+      other: "Something went wrong on my end. Please ask again.",
     }[result.reason];
     if (result.reason === "setup") afterSpeech = "needs-setup";
     say(t, spoken);
@@ -229,19 +254,41 @@ function showMarks(raw: RawMark[], shot: Screenshot) {
     if (m.type === "circle") return { type: "circle", x: m.x * kx, y: m.y * ky, radius: m.radius! * kx, label: m.label };
     return { type: "arrow", x: m.x * kx, y: m.y * ky, label: m.label };
   });
+  marksShown = true;
+  showOverlay(d, "glimpse:marks", marks);
+}
+
+let marksShown = false;
+let lookTimer: NodeJS.Timeout | undefined;
+
+/** Briefly outlines the screen so the person sees that Glimpse just looked at it. */
+function showLooked(d: Display) {
+  pill?.webContents.send("glimpse:looked");
+  showOverlay(d, "glimpse:looked", d.workArea.y - d.bounds.y); // keep the tag below any top panel
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(() => {
+    lookTimer = undefined;
+    if (!marksShown) overlay?.hide();
+  }, 2000);
+}
+
+function showOverlay(d: Display, channel: string, payload?: unknown) {
   const win = ensureOverlay(d);
   void overlayLoaded.then(() => {
     if (win.isDestroyed()) return;
-    win.webContents.send("glimpse:marks", marks);
+    win.webContents.send(channel, payload);
     win.showInactive();
     win.setAlwaysOnTop(true, "screen-saver");
   });
 }
 
 function clearMarks() {
+  marksShown = false;
+  clearTimeout(lookTimer);
+  lookTimer = undefined;
   if (!overlay) return;
   overlay.webContents.send("glimpse:clear");
-  overlay.hide(); // hidden when empty: never risk covering the screen
+  overlay.hide(); // hidden when empty: never risk covering the screen (or a screenshot)
 }
 
 function ensureOverlay(d: Display): BrowserWindow {
@@ -273,7 +320,7 @@ function ensureOverlay(d: Display): BrowserWindow {
 // ---- windows ---------------------------------------------------------------
 function createPill() {
   const W = 460;
-  const H = 188;
+  const H = 222;
   const area = screen.getPrimaryDisplay().workArea;
   pill = new BrowserWindow({
     width: W,
@@ -350,7 +397,7 @@ ipcMain.on("glimpse:mic-failed", (_e, message: string) => {
   setPhase("error", { status: "I can't hear you: the microphone isn't working. Check that one is plugged in." });
 });
 ipcMain.on("glimpse:speech-start", () => {
-  if (active && state.phase === "listening") setPhase("hearing");
+  if (active && state.mic && state.phase === "listening") setPhase("hearing");
 });
 ipcMain.on("glimpse:speech-misfire", () => {
   if (state.phase === "hearing") setPhase("listening");
@@ -364,10 +411,15 @@ ipcMain.on("glimpse:interrupt", (_e, heard: string) => {
     : "(They started talking before you could answer.)";
   setPhase("hearing");
 });
-ipcMain.on("glimpse:utterance", (_e, audio: Float32Array) => void onUtterance(audio));
-ipcMain.on("glimpse:playback-done", (_e, t: number) => {
-  if (t === turn && active && (state.phase === "speaking" || state.phase === "listening")) setPhase(afterSpeech);
+ipcMain.on("glimpse:utterance", (_e, audio: Float32Array) => {
+  if (state.mic) void onUtterance(audio);
 });
+ipcMain.on("glimpse:playback-done", (_e, t: number) => {
+  // "thinking" too: a reply can be silent (speech that wasn't meant for Glimpse).
+  if (t === turn && active && ["speaking", "listening", "thinking"].includes(state.phase)) setPhase(afterSpeech);
+});
+ipcMain.on("glimpse:set-mic", (_e, on: boolean) => setMic(on));
+ipcMain.on("glimpse:set-screen", (_e, on: boolean) => setScreen(on));
 ipcMain.on("glimpse:open-settings", openSettings);
 ipcMain.on("glimpse:quit", () => app.quit());
 

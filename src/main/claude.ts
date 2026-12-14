@@ -143,7 +143,7 @@ export class Conversation {
    * Runs one turn. `note` is extra context for Claude, e.g. that its last
    * reply was cut off when the person started talking.
    */
-  async ask(said: string, shot: Screenshot | null, effort: Effort, handlers: TurnHandlers, note?: string): Promise<TurnResult> {
+  async ask(said: string, shot: Screenshot | "off" | null, effort: Effort, handlers: TurnHandlers, note?: string): Promise<TurnResult> {
     const now = Date.now();
     if (now - this.lastActivity > IDLE_RESET_MS || this.turns >= MAX_TURNS) this.reset();
     this.lastActivity = now;
@@ -152,7 +152,9 @@ export class Conversation {
     const content: ContentBlockParam[] = [...this.pendingResults];
     this.pendingResults = [];
     const lines: string[] = [];
-    if (shot) {
+    if (shot === "off") {
+      lines.push("(No screenshot: they have turned screen sharing off, so you can't see their screen. If you need to see it, say so in a few words: they can tap the Screen button.)");
+    } else if (shot) {
       content.push({ type: "image", source: { type: "base64", media_type: shot.mediaType, data: shot.data } });
       lines.push(`Screenshot: ${shot.width} x ${shot.height} pixels.`);
     } else {
@@ -238,7 +240,7 @@ export class Conversation {
         if (ok) {
           feedSay(input!.say);
           speak([saySplitter.flush()]);
-          const marks = shot ? validMarks(input!.marks, shot.width, shot.height) : [];
+          const marks = shot && shot !== "off" ? validMarks(input!.marks, shot.width, shot.height) : [];
           if (marks.length) handlers.onMarks(marks);
         }
         this.pendingResults.push(

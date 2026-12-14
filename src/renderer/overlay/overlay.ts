@@ -122,9 +122,18 @@ function drawCircle(m: Extract<Mark, { type: "circle" }>, i: number) {
 function clear() {
   window.clearTimeout(fadeTimer);
   for (const node of Array.from(svg.children)) if (node.tagName !== "defs") node.remove();
+  document.getElementById("looked")?.classList.remove("show");
 }
 
 window.glimpse.onClear(clear);
+
+const looked = document.getElementById("looked")!;
+window.glimpse.onLooked((top = 0) => {
+  looked.style.setProperty("--top", `${top}px`);
+  looked.classList.remove("show");
+  void looked.offsetWidth; // restart the animation
+  looked.classList.add("show");
+});
 window.glimpse.onMarks((marks) => {
   clear();
   marks.forEach((m, i) => {
