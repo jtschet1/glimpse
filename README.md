@@ -5,6 +5,8 @@ out loud: "Where do I turn on captions?", "Is this email a scam?", "Help me repl
 to Linda." Glimpse answers out loud and points at things on your screen with
 arrows, boxes, and circles, like a patient friend helping over a screen share.
 
+**[Download Glimpse](#download)**: free, for Windows, Mac and Linux.
+
 <p align="center">
   <img src="docs/talk-window.png" alt="The Glimpse window: a big Stop button, the reply as a caption, and Mic and Screen switches" width="420">
   &nbsp;
@@ -26,16 +28,18 @@ arrows, boxes, and circles, like a patient friend helping over a screen share.
 
 ## Download
 
-Get the latest version from the
-**[Releases page](https://github.com/jtschet1/glimpse/releases/latest)**:
+Click the link for your computer to download Glimpse 0.2.0:
 
-| Your computer | Download | |
+| Your computer | Download | Then |
 | --- | --- | --- |
-| **Windows** 10 or 11 | `Glimpse-Setup-<version>.exe` | Double-click to install. |
-| **Mac** with Apple silicon (M1 or later) | `Glimpse-<version>-mac-arm64.dmg` | Open it and drag Glimpse to Applications. |
-| **Mac** with Intel | `Glimpse-<version>-mac-x64.dmg` | Same as above. |
-| **Linux**: Ubuntu, Debian, Mint, Pop!_OS | `glimpse_<version>_amd64.deb` | `sudo apt install ./glimpse_<version>_amd64.deb` |
-| **Linux**: other distributions | `Glimpse-<version>-linux-x86_64.AppImage` | Make it executable, then double-click it. |
+| **Windows** 10 or 11 | **[Download for Windows](https://github.com/jtschet1/glimpse/releases/download/v0.2.0/Glimpse-Setup-0.2.0.exe)** | Double-click the file to install. |
+| **Mac** with Apple silicon (M1 or later) | **[Download for Mac (Apple silicon)](https://github.com/jtschet1/glimpse/releases/download/v0.2.0/Glimpse-0.2.0-mac-arm64.dmg)** | Open it and drag Glimpse to Applications. |
+| **Mac** with Intel | **[Download for Mac (Intel)](https://github.com/jtschet1/glimpse/releases/download/v0.2.0/Glimpse-0.2.0-mac-x64.dmg)** | Same as above. |
+| **Linux**: Ubuntu, Debian, Mint, Pop!_OS | **[Download .deb](https://github.com/jtschet1/glimpse/releases/download/v0.2.0/glimpse_0.2.0_amd64.deb)** | `sudo apt install ./glimpse_0.2.0_amd64.deb` |
+| **Linux**: other distributions | **[Download AppImage](https://github.com/jtschet1/glimpse/releases/download/v0.2.0/Glimpse-0.2.0-linux-x86_64.AppImage)** | Make it executable, then double-click it. |
+
+Each download is about 150 to 190 MB. Older versions are on the
+[Releases page](https://github.com/jtschet1/glimpse/releases).
 
 Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…"
 means Apple silicon, "Processor: Intel" means Intel.
