@@ -4,6 +4,7 @@ import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { activeDisplay, captureDisplay, type Screenshot } from "./capture";
+import { getTheme } from "../shared/themes";
 import type { Brain, RawMark, TurnResult } from "./brain";
 import { ClaudeBrain, listClaudeModels } from "./claude";
 import { listOpenAIModels, OpenAICompatBrain } from "./openai-compat";
@@ -57,7 +58,9 @@ let settingsWin: BrowserWindow | null = null;
 let copyWin: BrowserWindow | null = null;
 let overlayLoaded: Promise<void> = Promise.resolve();
 
-let state: UiState = { phase: "off", status: STATUS.off, mic: true, screen: true };
+// Privacy first: the microphone and screen sharing start off every time, and only
+// the person turns them on.
+let state: UiState = { phase: "off", status: STATUS.off, mic: false, screen: false };
 let active = false; // conversation switched on
 let micReady = false;
 let turn = 0; // bumps on every new utterance/interrupt; stale work checks it
@@ -108,15 +111,27 @@ function setMic(on: boolean) {
   if (on === state.mic) return;
   state = { ...state, mic: on };
   log(`microphone ${on ? "on" : "off"}`);
+  if (on) void askMacForMicrophone();
   if (!on && state.phase === "hearing") turn++; // drop whatever was being said
   if (active && (state.phase === "listening" || state.phase === "hearing")) setPhase("listening");
   else setState(state);
 }
 
+/**
+ * Set when screen sharing is turned off. The AI is sent the conversation so far
+ * with every question, so the next question starts a fresh conversation:
+ * screenshots shared earlier, and replies that described them, are never sent again.
+ */
+let forgetEarlier = false;
+
 function setScreen(on: boolean) {
   if (on === state.screen) return;
   log(`screen sharing ${on ? "on" : "off"}`);
-  if (!on) clearMarks();
+  if (!on) {
+    clearMarks();
+    forgetEarlier = true;
+  }
+  if (on && !macAllowsScreen()) void showMacScreenPermission();
   setState({ ...state, screen: on });
 }
 
@@ -160,17 +175,11 @@ async function startConversation() {
     setPhase("error", { status: "Glimpse couldn't get its voice ready. Check the internet connection and try again." });
     return;
   }
-  await askMacForMicrophone();
   await waitFor(() => micReady || !active || !state.mic);
   if (!active) return;
   setPhase("listening");
   const t = ++turn;
-  if (state.screen && !macAllowsScreen()) {
-    void showMacScreenPermission();
-    say(t, "Hi, it's Glimpse. Your Mac hasn't let me see the screen yet. Allow Glimpse under Screen Recording in System Settings, then restart me.");
-  } else {
-    say(t, state.screen ? "Hi, it's Glimpse. What can I help with?" : "Hi, it's Glimpse. Screen sharing is off, so I can't see your screen yet.");
-  }
+  say(t, greeting());
   say(t, "", true);
 }
 
@@ -239,6 +248,14 @@ async function runTurn(t: number, text: string, note?: string) {
   }
   if (t !== turn) return;
   const screenshot = shot === "off" ? null : shot;
+  if (forgetEarlier) {
+    forgetEarlier = false;
+    brain().reset();
+    log("screen sharing was turned off: starting a fresh conversation, so nothing shared earlier is sent again");
+    note = [note, "(This is a fresh conversation: they turned screen sharing off, so everything before was cleared for their privacy.)"]
+      .filter(Boolean)
+      .join("\n");
+  }
 
   let firstSentence = 0;
   const result: TurnResult = await brain().ask(
@@ -285,6 +302,17 @@ async function runTurn(t: number, text: string, note?: string) {
   }
   // (An empty reply means Claude judged the speech wasn't meant for it: stay quiet.)
   say(t, "", true);
+}
+
+/** The first thing Glimpse says, which also tells them what's switched off. */
+function greeting(): string {
+  const parts = ["Hi, it's Glimpse."];
+  if (!state.mic) parts.push("Your microphone is off. Tap Mic when you want me to listen.");
+  if (!state.screen) parts.push("I can't see your screen until you tap Screen.");
+  else if (!macAllowsScreen())
+    parts.push("Your Mac hasn't let me see the screen yet. Allow Glimpse under Screen Recording in System Settings, then restart me.");
+  if (state.mic) parts.push("What can I help with?");
+  return parts.join(" ");
 }
 
 // ---- macOS permissions -------------------------------------------------------
@@ -480,8 +508,10 @@ function openSettings() {
     return;
   }
   settingsWin = new BrowserWindow({
-    width: 560,
-    height: 720,
+    width: 600,
+    height: 780,
+    minWidth: 480,
+    backgroundColor: getTheme(getSettings().theme).colors.bg, // no white flash before the page paints
     title: "Glimpse settings",
     icon: ICON,
     autoHideMenuBar: true,
@@ -555,9 +585,12 @@ ipcMain.on("copy:height", (_e, h: number) => {
 ipcMain.on("glimpse:quit", () => app.quit());
 
 ipcMain.handle("settings:get", () => getSettings());
+ipcMain.on("glimpse:theme-now", (e) => (e.returnValue = getSettings().theme));
 ipcMain.handle("settings:update", (_e, patch: Partial<Settings>) => {
   const before = getSettings().hotkey;
+  const themeBefore = getSettings().theme;
   const s = updateSettings(patch);
+  if (s.theme !== themeBefore) for (const w of BrowserWindow.getAllWindows()) w.webContents.send("glimpse:theme", s.theme);
   if (s.hotkey !== before) registerHotkey(before);
   if (state.phase === "needs-setup") setPhase(active ? "listening" : "off");
   pill?.webContents.send("glimpse:settings", s);

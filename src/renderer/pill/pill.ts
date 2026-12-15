@@ -2,6 +2,9 @@
 // detection, so the person just talks), and playback of Claude's voice.
 import { MicVAD } from "@ricky0123/vad-web";
 import type { AudioChunk, Phase, Settings, UiState } from "../../shared/types";
+import { followTheme } from "../shared/theme";
+
+followTheme();
 
 const g = window.glimpse;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -51,14 +54,14 @@ function showCaption(text: string) {
 // ---- privacy switches ----------------------------------------------------------
 const micBtn = $("mic");
 const screenBtn = $("screen");
-let micAllowed = true;
+let micAllowed = false; // the microphone starts off; only the person turns it on
 
 function renderSwitches(s: UiState) {
   micAllowed = s.mic;
   micBtn.setAttribute("aria-pressed", String(s.mic));
   $("mic-label").textContent = s.mic ? "Mic on" : "Mic off";
   screenBtn.setAttribute("aria-pressed", String(s.screen));
-  $("screen-label").textContent = s.screen ? "Sharing screen" : "Screen hidden";
+  $("screen-label").textContent = s.screen ? "Sharing screen" : "Not sharing";
 }
 
 micBtn.addEventListener("click", () => g.setMic(micBtn.getAttribute("aria-pressed") !== "true"));

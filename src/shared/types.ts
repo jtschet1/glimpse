@@ -81,6 +81,8 @@ export interface Settings {
   hotkey: string;
   /** Keep a local copy of everything sent to Claude (for checking privacy). */
   keepSentLog: boolean;
+  /** Color palette id (see themes.ts). */
+  theme: string;
 }
 
 export const VOICES: { id: string; label: string }[] = [

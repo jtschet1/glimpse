@@ -1,75 +1,100 @@
-:root { --bg: #fffdf8; --ink: #1f1a17; --muted: #6b625b; --accent: #1f6feb; --done: #2f9e5b; color-scheme: light; }
-* { box-sizing: border-box; }
-html, body {
-  margin: 0;
-  background: transparent;
-  overflow: hidden;
-  font-family: "Inter", "Segoe UI", "Helvetica Neue", Ubuntu, Cantarell, Arial, sans-serif;
-}
+/* The copy box: text to paste, in the same glass as the talk window. */
+html, body { margin: 0; background: transparent; overflow: hidden; }
 .box {
   margin: 8px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   max-height: calc(100vh - 16px);
-  padding: 14px 16px 14px;
-  background: var(--bg);
-  color: var(--ink);
-  border-radius: 20px;
-  border: 1px solid rgba(31, 26, 23, 0.1);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22);
+  padding: 16px 16px 16px;
+  border-radius: 26px;
   -webkit-app-region: drag;
-  animation: rise 220ms ease-out;
+  animation: arrive 420ms var(--ease);
 }
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-header { display: flex; align-items: center; gap: 8px; }
-h1 { flex: 1; margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-button { -webkit-app-region: no-drag; font: inherit; cursor: pointer; }
-.close { width: 30px; height: 30px; border: none; border-radius: 50%; background: transparent; color: #a69c94; display: grid; place-items: center; }
-.close:hover { background: #f1ece6; color: var(--ink); }
-.close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+@keyframes arrive { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+header { display: flex; align-items: center; gap: 10px; padding-left: 4px; }
+header::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--c2);
+}
+h1 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button { -webkit-app-region: no-drag; }
+.close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  transition: background 200ms, color 200ms;
+}
+.close:hover { background: var(--surface); color: var(--ink); }
+.close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .text {
   -webkit-app-region: no-drag;
   margin: 0;
   min-height: 0;
   flex: 1 1 auto;
   overflow: auto;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #ffffff;
-  border: 1.5px solid #e6ddd4;
-  font: 16px/1.45 "Inter", "Segoe UI", "Helvetica Neue", Ubuntu, Arial, sans-serif;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.18);
+  font: 400 16px/1.5 var(--font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
   cursor: text;
 }
-.text.code { font: 14px/1.5 "JetBrains Mono", "DejaVu Sans Mono", Consolas, "Courier New", monospace; white-space: pre; overflow-wrap: normal; background: #fbf8f4; }
-.text:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
-footer { display: flex; align-items: center; gap: 12px; }
+.text.code { font: 13.5px/1.55 var(--mono); white-space: pre; overflow-wrap: normal; }
+.text::selection { background: color-mix(in srgb, var(--c2) 45%, transparent); }
+.text::-webkit-scrollbar { width: 10px; height: 10px; }
+.text::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; border: 3px solid transparent; background-clip: padding-box; }
+footer { display: flex; align-items: center; gap: 14px; }
 .copy {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   height: 46px;
-  padding: 0 22px 0 18px;
+  padding: 0 24px 0 19px;
   border: none;
-  border-radius: 23px;
+  border-radius: 999px;
   background: var(--accent);
-  color: #ffffff;
-  font-size: 18px;
-  font-weight: 700;
+  color: var(--on-accent);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+  box-shadow: 0 8px 22px -8px var(--glow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 300ms var(--spring), box-shadow 300ms, filter 200ms;
 }
-.copy:hover { filter: brightness(1.07); }
+.copy:hover { transform: translateY(-1px); box-shadow: 0 12px 28px -8px var(--glow), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
 .copy:active { transform: scale(0.97); }
-.copy:focus-visible { outline: 3px solid #0b3d91; outline-offset: 2px; }
-.copy svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.copy svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .copy .i-done { display: none; }
-.copied .copy { background: var(--done); }
+.copied .copy { background: var(--ok); color: #04140a; box-shadow: 0 8px 22px -8px var(--ok); }
 .copied .copy .i-copy { display: none; }
-.copied .copy .i-done { display: block; }
-.hint { margin: 0; font-size: 14px; line-height: 1.3; color: var(--muted); }
-.copied .hint { color: var(--ink); font-weight: 600; }
-kbd { white-space: nowrap; padding: 1px 6px; border-radius: 5px; border: 1px solid #cfc5bb; border-bottom-width: 2px; background: #ffffff; font: 600 13px "Inter", "Segoe UI", Ubuntu, Arial, sans-serif; }
-.box.leaving { opacity: 0; transform: translateY(8px); transition: opacity 650ms ease-in, transform 650ms ease-in; }
+.copied .copy .i-done { display: block; animation: pop 380ms var(--spring); }
+@keyframes pop { from { transform: scale(0.4); opacity: 0; } }
+.hint { margin: 0; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
+.copied .hint { color: var(--ink); font-weight: 550; }
+kbd {
+  white-space: nowrap;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  background: var(--surface);
+  font: 600 12.5px var(--font);
+}
+.box.leaving { opacity: 0; transform: translateY(10px) scale(0.98); transition: opacity 650ms ease-in, transform 650ms ease-in; }

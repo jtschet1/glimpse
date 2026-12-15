@@ -1,7 +1,34 @@
 import { VOICES, type ProviderInfo, type Settings } from "../../shared/types";
+import { THEMES } from "../../shared/themes";
+import { followTheme } from "../shared/theme";
 
 const g = window.glimpse;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// ---- palettes ----------------------------------------------------------------
+const palettes = $("palettes");
+const swatches = THEMES.map((t) => {
+  const b = document.createElement("button");
+  b.className = "swatch";
+  b.setAttribute("role", "radio");
+  b.dataset.theme = t.id;
+  b.title = `${t.label} palette`;
+  const c = t.colors;
+  const vars: Record<string, string> = {
+    bg: c.bg, bg2: c.bg2, ink: c.ink, line: c.line, c1: c.c1, c2: c.c2, c3: c.c3, glow: c.glow, mark: c.mark,
+  };
+  for (const [k, v] of Object.entries(vars)) b.style.setProperty(`--sw-${k}`, v);
+  b.innerHTML =
+    '<span class="preview"><span class="orb"></span><span class="ink"><i></i><i></i></span></span>' +
+    `<span class="name"><span></span><span class="mark" title="What Glimpse draws on the screen"></span></span>`;
+  b.querySelector(".name > span")!.textContent = t.label;
+  b.addEventListener("click", () => void g.updateSettings({ theme: t.id }));
+  palettes.append(b);
+  return b;
+});
+followTheme((t) => {
+  for (const s of swatches) s.setAttribute("aria-checked", String(s.dataset.theme === t.id));
+});
 
 const provider = $<HTMLSelectElement>("provider");
 const baseURL = $<HTMLInputElement>("base-url");
@@ -103,7 +130,7 @@ hotkey.addEventListener("change", async () => show(await g.updateSettings({ hotk
 sentLog.addEventListener("change", async () => show(await g.updateSettings({ keepSentLog: sentLog.checked })));
 $("open-sent").addEventListener("click", () => void g.openSentLog());
 $("clear-sent").addEventListener("click", async () => {
-  if (confirm("Delete all saved copies of what was sent to Claude?")) showCount(await g.clearSentLog());
+  if (confirm("Delete all saved copies of what was sent to the AI?")) showCount(await g.clearSentLog());
 });
 window.addEventListener("focus", refreshCount);
 

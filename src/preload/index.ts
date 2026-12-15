@@ -8,7 +8,14 @@ function on<T>(channel: string, cb: (value: T) => void): () => void {
   return () => ipcRenderer.removeListener(channel, listener);
 }
 
+/** The palette to paint with before the first frame (asked once, synchronously). */
+const themeAtStart: string = ipcRenderer.sendSync("glimpse:theme-now");
+
 const api = {
+  // Every window
+  themeAtStart,
+  onTheme: (cb: (id: string) => void) => on("glimpse:theme", cb),
+
   // Talk window
   onState: (cb: (s: UiState) => void) => on("glimpse:state", cb),
   onAudio: (cb: (a: AudioChunk) => void) => on("glimpse:audio", cb),

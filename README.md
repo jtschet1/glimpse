@@ -17,10 +17,11 @@ arrows, boxes, and circles, like a patient friend helping over a screen share.
 - **You choose the AI.** Run a model on your own computer with Ollama or
   LM Studio, so nothing leaves it, or use Claude, OpenAI, Gemini, OpenRouter, or
   any OpenAI-compatible server.
-- **Private by design.** Speech recognition and the voice always run on your
-  computer. Mic and Screen switches work like a video call's, a blue edge
-  flashes every time Glimpse looks at the screen, and an optional log keeps a
-  copy of exactly what was sent.
+- **Private by design.** The microphone and screen sharing start **off** every
+  time and only turn on when you tap them: bright green means on, bright red
+  means off. A green edge flashes every time Glimpse looks at the screen,
+  speech recognition and the voice always run on your computer, and an
+  optional log keeps a copy of exactly what was sent.
 - **Free and open source** under the MIT license.
 
 ## Download
@@ -60,9 +61,11 @@ that it starts in a few seconds and speech works offline.
 
 ## Set it up
 
-Click the **gear** on the Glimpse window, choose an AI under **AI provider**,
-pick a model, and click **Test connection**. That's it: from then on, the big
-button is all anyone needs.
+Click the **settings** button (top right of the Glimpse window), choose an AI
+under **AI provider**, pick a model, and click **Test connection**. Under
+**Look** you can pick one of six color palettes (Aurora, Ember, Verdant,
+Graphite, Glacier, Sakura). That's it: from then on, the big button is all
+anyone needs.
 
 | Provider | What you need | |
 | --- | --- | --- |
@@ -85,14 +88,18 @@ screenshot. Keys are stored encrypted on your computer, one per provider.
 
 | | |
 | --- | --- |
-| **Big button** | Start or stop a conversation. Then just talk; there's nothing to hold down. Green means listening, amber means thinking. |
+| **The orb** | Start or stop a conversation. Then just talk; there's nothing to hold down. It breathes while listening, follows your voice, and swirls quickly while thinking. |
+| **Mic** | Off (red) when Glimpse opens. Tap it to let Glimpse hear you (green, with a blinking dot), tap again to stop. |
+| **Screen** | Off (red) when Glimpse opens. Tap it to let Glimpse see your screen (green). A green edge flashes each time Glimpse looks. Turning it off also starts a fresh conversation, so nothing Glimpse saw before is ever sent again. |
 | **Interrupt** | Start talking while Glimpse is speaking and it stops to listen. |
-| **Mic** | Mute and unmute the microphone. |
-| **Screen** | Stop and start sharing the screen. A blue edge flashes each time Glimpse looks. |
 | **Copy box** | When you ask for something to type (an email, a search, a command), Glimpse puts it in a box. Click **Copy**, click where it goes, and paste with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>V</kbd> on a Mac). |
 | **Shortcut** | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> (<kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>G</kbd> on a Mac) starts and stops Glimpse from anywhere. Change it in settings. |
-| **Gear** | Settings: AI provider, voice, speaking speed, interruptions, privacy check. |
+| **Settings** | AI provider, color palette, voice, speaking speed, interruptions, privacy check. |
 | **Power button** | Quit Glimpse. |
+
+When Glimpse points something out, it draws it on your screen like a glowing
+marker: arrows, boxes and circles appear stroke by stroke, then fade after a
+while or when you ask something new.
 
 Glimpse also watches out for common scams (fake virus warnings, gift-card
 requests, "call this number") and calmly says so. The mic stays on during a
@@ -179,6 +186,7 @@ Handy flags for testing (after `--` in dev mode, or on the installed app):
 | `src/renderer/overlay/` | The click-through drawing layer |
 | `src/renderer/copy/` | The copy box |
 | `src/renderer/settings/` | The settings page |
+| `src/shared/themes.ts`, `src/renderer/shared/` | The color palettes and the styles every window shares |
 | `stubs/sharp/` | Stand-in for an image library the speech models never use, so no per-platform image code has to ship |
 
 ## Contributing

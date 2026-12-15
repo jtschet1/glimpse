@@ -1,5 +1,8 @@
 // The copy box: text Glimpse wrote for the person (an email, a search, some
 // code) with one big Copy button, so they can paste it where it goes.
+import { followTheme } from "../shared/theme";
+
+followTheme();
 const g = window.glimpse;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const box = $("box");

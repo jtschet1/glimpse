@@ -4,6 +4,7 @@ import { app, safeStorage } from "electron";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getProvider } from "./providers";
+import { DEFAULT_THEME, getTheme } from "../shared/themes";
 import type { Effort, Settings } from "../shared/types";
 
 type StoredKey = { enc: boolean; data: string };
@@ -22,6 +23,7 @@ interface Stored {
   bargeIn: boolean;
   hotkey: string;
   keepSentLog: boolean;
+  theme: string;
 }
 
 const DEFAULTS: Stored = {
@@ -34,6 +36,7 @@ const DEFAULTS: Stored = {
   bargeIn: true,
   hotkey: "CommandOrControl+Alt+G",
   keepSentLog: false,
+  theme: DEFAULT_THEME,
 };
 
 let cache: Stored | null = null;
@@ -77,6 +80,7 @@ export function getSettings(): Settings {
     bargeIn: s.bargeIn,
     hotkey: s.hotkey,
     keepSentLog: s.keepSentLog,
+    theme: getTheme(s.theme).id,
   };
 }
 
@@ -95,6 +99,7 @@ export function updateSettings(patch: Partial<Omit<Settings, "hasKey">>): Settin
   if (patch.bargeIn !== undefined) s.bargeIn = !!patch.bargeIn;
   if (patch.hotkey !== undefined) s.hotkey = String(patch.hotkey);
   if (patch.keepSentLog !== undefined) s.keepSentLog = !!patch.keepSentLog;
+  if (patch.theme !== undefined) s.theme = getTheme(String(patch.theme)).id;
   save(s);
   return getSettings();
 }

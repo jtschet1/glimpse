@@ -1,48 +1,66 @@
 html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; pointer-events: none; }
 svg { width: 100vw; height: 100vh; display: block; }
 
-.mark { filter: url(#lift); }
-.under { fill: none; stroke: #ffffff; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; opacity: 0.9; }
-.ink { fill: none; stroke: #ff4d2e; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
-.glow { fill: none; stroke: #ff4d2e; stroke-width: 14; opacity: 0.18; }
+/* Each stroke is four layers: a dark edge for contrast on light pages, a soft
+   bloom, the marker ink, and a thin highlight down the middle. */
+.edge { fill: none; stroke: rgba(8, 10, 20, 0.55); stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+.bloom { fill: none; stroke: var(--mark); stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; filter: url(#bloom); }
+.ink { fill: none; stroke: var(--mark); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.shine { fill: none; stroke: #ffffff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; }
 
-/* Strokes draw themselves in, like a marker. */
-.draw { stroke-dasharray: var(--len); stroke-dashoffset: var(--len); animation: draw 520ms cubic-bezier(0.3, 0.7, 0.4, 1) forwards; }
-.draw.late { animation-delay: 420ms; }
-@keyframes draw { to { stroke-dashoffset: 0; } }
+/* The glowing pen tip that does the drawing. */
+.tip { opacity: 0; transition: opacity 160ms; }
+.tip.on { opacity: 1; }
+.tip .halo { fill: var(--mark); opacity: 0.9; filter: url(#tipglow); }
+.tip .core { fill: #ffffff; }
 
-/* Gentle nudge toward the target so the eye finds it. */
-.nudge { animation: nudge 1.4s ease-in-out 1s infinite; }
+/* After a mark is drawn: arrows nudge toward the target, rings breathe. */
+.nudge { animation: nudge 1.5s ease-in-out infinite; }
 @keyframes nudge { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(var(--nx), var(--ny)); } }
+.wash { fill: var(--mark); opacity: 0; }
+.wash.on { animation: wash 2.2s ease-in-out infinite; }
+@keyframes wash { 0%, 100% { opacity: 0.05; } 50% { opacity: 0.16; } }
 
-.pulse { animation: pulse 1.6s ease-in-out 600ms infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes pulse { 0%, 100% { opacity: 0.1; } 50% { opacity: 0.32; } }
-
-.label rect { fill: #ff4d2e; }
+.label { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.label.on { animation: pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+@keyframes pop { from { opacity: 0; transform: scale(0.85) translateY(4px); } to { opacity: 1; transform: none; } }
+.label rect { fill: rgba(10, 12, 24, 0.86); stroke: var(--mark); stroke-width: 1.5; filter: url(#lift); }
+.label circle { fill: var(--mark); }
 .label text {
   fill: #ffffff;
-  font: 700 21px "Inter", "Segoe UI", "Helvetica Neue", Ubuntu, Arial, sans-serif;
+  font: 600 19px var(--font);
+  letter-spacing: -0.01em;
   dominant-baseline: central;
-  text-anchor: middle;
 }
-.label { opacity: 0; animation: appear 260ms ease-out 450ms forwards; }
-@keyframes appear { to { opacity: 1; } }
 
-.fade { transition: opacity 600ms; opacity: 0; }
+.fade { transition: opacity 600ms; opacity: 0 !important; }
 
-/* "Glimpse looked at your screen": a brief blue edge glow, shown just after a screenshot. */
-#looked { position: fixed; inset: 0; opacity: 0; pointer-events: none; box-shadow: inset 0 0 0 5px #1f6feb, inset 0 0 40px 8px rgba(31, 111, 235, 0.45); }
+/* "Glimpse looked at your screen": a brief edge glow, shown just after a screenshot. */
+#looked {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 4px #22e07c,
+    inset 0 0 60px 10px rgba(34, 224, 124, 0.4);
+}
 #looked span {
   position: absolute;
   top: calc(var(--top, 0px) + 18px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 7px 16px;
-  border-radius: 18px;
-  background: #1f6feb;
-  color: #ffffff;
-  font: 600 16px "Inter", "Segoe UI", "Helvetica Neue", Ubuntu, Arial, sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 18px 9px 14px;
+  border-radius: 999px;
+  background: #22e07c;
+  color: #032311;
+  font: 700 15px var(--font);
+  box-shadow: 0 8px 26px -6px rgba(34, 224, 124, 0.7);
   white-space: nowrap;
 }
+#looked span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #032311; }
 #looked.show { animation: looked 1.9s ease-out forwards; }
 @keyframes looked { 0% { opacity: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }

@@ -8,12 +8,22 @@
   </head>
   <body>
     <main>
-      <h1>Glimpse settings</h1>
-      <p class="lede">Choose the AI Glimpse uses and how it sounds. Once it's set up, the big button is all anyone needs.</p>
+      <header class="top">
+        <span class="mini-orb" aria-hidden="true"></span>
+        <div>
+          <h1>Settings</h1>
+          <p class="lede">Choose the AI Glimpse uses, how it sounds and how it looks. Once it's set up, the big button is all anyone needs.</p>
+        </div>
+      </header>
+
+      <section>
+        <h2>Look</h2>
+        <div class="palettes" id="palettes" role="radiogroup" aria-label="Color palette"></div>
+      </section>
 
       <section>
         <h2>AI provider</h2>
-        <label>Which AI Glimpse uses <select id="provider"></select></label>
+        <label>Which AI Glimpse uses <span class="select"><select id="provider"></select></span></label>
         <p class="local-note" id="local-note" hidden>Runs on this computer: screenshots and words never leave it.</p>
         <p class="hint" id="provider-help"></p>
         <label id="url-row">Server address <input id="base-url" type="text" spellcheck="false" /></label>
@@ -21,7 +31,7 @@
           <label for="key" class="inline">API key <span id="key-optional" class="muted">(optional)</span></label>
           <div class="row">
             <input id="key" type="password" placeholder="Paste the key" autocomplete="off" spellcheck="false" />
-            <button id="save-key">Save</button>
+            <button id="save-key" class="primary">Save</button>
           </div>
           <div class="row">
             <span id="key-state" class="pill"></span>
@@ -33,28 +43,33 @@
         <div class="row">
           <button id="load-models">Load model list</button>
           <span class="spacer"></span>
-          <button id="test">Test connection</button>
+          <button id="test" class="primary">Test connection</button>
         </div>
         <p id="test-result" class="result" aria-live="polite"></p>
       </section>
 
       <section>
         <h2>Voice</h2>
-        <label>Who Glimpse sounds like <select id="voice"></select></label>
-        <label>Speaking speed <input id="speed" type="range" min="0.7" max="1.3" step="0.05" /> <span id="speed-val"></span></label>
-        <button id="preview">Play a sample</button>
+        <label>Who Glimpse sounds like <span class="select"><select id="voice"></select></span></label>
+        <label
+          >Speaking speed
+          <span class="row"><input id="speed" type="range" min="0.7" max="1.3" step="0.05" /><span id="speed-val" class="value"></span></span>
+        </label>
+        <button id="preview" class="primary">Play a sample</button>
       </section>
 
       <section>
         <h2>Conversation</h2>
-        <label class="check"><input id="barge" type="checkbox" /> Let them interrupt Glimpse by talking over it</label>
+        <label class="check"><input id="barge" type="checkbox" role="switch" /> Let them interrupt Glimpse by talking over it</label>
         <label id="effort-row"
           >How carefully Glimpse thinks
-          <select id="effort">
-            <option value="low">Quick (best for conversation)</option>
-            <option value="medium">Balanced</option>
-            <option value="high">Careful (slower)</option>
-          </select>
+          <span class="select">
+            <select id="effort">
+              <option value="low">Quick (best for conversation)</option>
+              <option value="medium">Balanced</option>
+              <option value="high">Careful (slower)</option>
+            </select>
+          </span>
         </label>
         <label>Keyboard shortcut to start and stop <input id="hotkey" type="text" spellcheck="false" /></label>
         <p class="hint">Uses Electron's accelerator format, for example <code>CommandOrControl+Alt+G</code>.</p>
@@ -62,7 +77,8 @@
 
       <section>
         <h2>Privacy check</h2>
-        <label class="check"><input id="sent-log" type="checkbox" /> Keep a copy of everything sent to the AI</label>
+        <p class="hint">The microphone and screen sharing always start off when Glimpse opens. Only the Mic and Screen switches turn them on.</p>
+        <label class="check"><input id="sent-log" type="checkbox" role="switch" /> Keep a copy of everything sent to the AI</label>
         <p class="hint">
           Saves each request on this computer as it leaves Glimpse: the exact screenshot and words. Use it to check
           what Glimpse sends, for example that nothing is sent while the Screen switch is off. Copies are deleted after
@@ -77,9 +93,9 @@
         </div>
       </section>
 
-      <section class="foot">
+      <footer class="foot">
         <button id="quit" class="danger">Quit Glimpse</button>
-      </section>
+      </footer>
     </main>
     <script type="module" src="./settings.ts"></script>
   </body>
