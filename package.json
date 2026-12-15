@@ -1,6 +1,6 @@
 {
   "name": "glimpse",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Talk to an AI while it looks at your screen. It answers out loud and points things out with arrows and circles.",
   "main": "./out/main/index.js",
   "type": "module",

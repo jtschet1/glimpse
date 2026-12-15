@@ -169,7 +169,8 @@ npm run dev
 
 Every push to `main` builds all three platforms on GitHub Actions, and the
 installers are attached to each run. Pushing a version tag (`git tag v0.2.0 &&
-git push origin v0.2.0`) also makes a draft release with them.
+git push origin v0.2.0`) also publishes a release with them, once all three
+builds pass, using the notes in `docs/releases/<tag>.md`.
 
 Handy flags for testing (after `--` in dev mode, or on the installed app):
 
