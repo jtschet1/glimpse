@@ -1,0 +1,7 @@
+{
+  "name": "sharp",
+  "version": "0.34.5-glimpse-stub",
+  "description": "Stand-in for sharp. Glimpse only uses the speech models in @huggingface/transformers, never its image processing, so the native image library (a different binary per platform) is left out.",
+  "main": "index.js",
+  "license": "MIT"
+}

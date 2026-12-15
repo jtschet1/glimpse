@@ -1,6 +1,6 @@
 // Glimpse main process: owns the windows, the conversation state, the local
 // speech models and the screen overlay.
-import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, net, protocol, screen, session, shell, type Display } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain, net, protocol, screen, session, shell, systemPreferences, type Display } from "electron";
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { activeDisplay, captureDisplay, type Screenshot } from "./capture";
@@ -160,11 +160,17 @@ async function startConversation() {
     setPhase("error", { status: "Glimpse couldn't get its voice ready. Check the internet connection and try again." });
     return;
   }
+  await askMacForMicrophone();
   await waitFor(() => micReady || !active || !state.mic);
   if (!active) return;
   setPhase("listening");
   const t = ++turn;
-  say(t, state.screen ? "Hi, it's Glimpse. What can I help with?" : "Hi, it's Glimpse. Screen sharing is off, so I can't see your screen yet.");
+  if (state.screen && !macAllowsScreen()) {
+    void showMacScreenPermission();
+    say(t, "Hi, it's Glimpse. Your Mac hasn't let me see the screen yet. Allow Glimpse under Screen Recording in System Settings, then restart me.");
+  } else {
+    say(t, state.screen ? "Hi, it's Glimpse. What can I help with?" : "Hi, it's Glimpse. Screen sharing is off, so I can't see your screen yet.");
+  }
   say(t, "", true);
 }
 
@@ -214,7 +220,12 @@ async function runTurn(t: number, text: string, note?: string) {
   // Hide the last turn's marks so Claude sees the screen as it really is.
   clearMarks();
   let shot: Screenshot | "off" | null = "off";
-  if (state.screen) {
+  if (state.screen && !macAllowsScreen()) {
+    shot = null; // without permission macOS returns only the wallpaper
+    note = [note, "(Their Mac hasn't given Glimpse permission to see the screen. If they need you to see it, tell them to allow Glimpse under Screen Recording in System Settings, then restart Glimpse.)"]
+      .filter(Boolean)
+      .join("\n");
+  } else if (state.screen) {
     await sleep(60);
     shot = null;
     try {
@@ -274,6 +285,32 @@ async function runTurn(t: number, text: string, note?: string) {
   }
   // (An empty reply means Claude judged the speech wasn't meant for it: stay quiet.)
   say(t, "", true);
+}
+
+// ---- macOS permissions -------------------------------------------------------
+// macOS asks once for the microphone; screen recording has to be switched on by
+// the person in System Settings, and only takes effect after a restart.
+async function askMacForMicrophone() {
+  if (process.platform !== "darwin") return;
+  if (systemPreferences.getMediaAccessStatus("microphone") !== "granted") {
+    const ok = await systemPreferences.askForMediaAccess("microphone");
+    log(`microphone permission ${ok ? "granted" : "denied"}`);
+  }
+}
+
+function macAllowsScreen(): boolean {
+  return process.platform !== "darwin" || systemPreferences.getMediaAccessStatus("screen") === "granted";
+}
+
+async function showMacScreenPermission() {
+  log("screen recording permission missing; opening System Settings");
+  try {
+    // Asking for a capture adds Glimpse to the Screen Recording list (and shows macOS's own prompt).
+    await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } });
+  } catch {
+    /* expected without permission */
+  }
+  await shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
 }
 
 // ---- overlay marks ---------------------------------------------------------

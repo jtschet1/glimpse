@@ -1,0 +1,85 @@
+# Builds Glimpse for Linux, Windows and macOS.
+#
+# - Every push to main and every pull request: build all three, keep the
+#   installers as workflow artifacts (Actions tab → the run → Artifacts).
+# - Pushing a version tag (git tag v0.1.0 && git push origin v0.1.0): also
+#   create a draft GitHub Release with the installers attached. Review the
+#   draft on the Releases page, then publish it.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-22.04 # older glibc, so the AppImage runs on more distributions
+            target: --linux
+            files: |
+              dist/*.AppImage
+              dist/*.deb
+          - name: windows
+            os: windows-latest
+            target: --win
+            files: dist/*.exe
+          - name: mac
+            os: macos-latest # Apple silicon; builds the Intel version too
+            target: --mac
+            files: dist/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npx electron-vite build
+
+      - name: Package
+        run: npx electron-builder ${{ matrix.target }} --publish never
+        env:
+          # No signing certificates yet: macOS gets an ad-hoc signature, Windows none.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glimpse-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: installers/*

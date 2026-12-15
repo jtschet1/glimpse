@@ -1,7 +1,7 @@
 {
   "name": "glimpse",
   "version": "0.1.0",
-  "description": "Talk to Claude while it looks at your screen and points things out.",
+  "description": "Talk to an AI while it looks at your screen. It answers out loud and points things out with arrows and circles.",
   "main": "./out/main/index.js",
   "type": "module",
   "private": true,
@@ -11,13 +11,16 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "dist:linux": "electron-vite build && electron-builder --linux"
+    "dist:linux": "electron-vite build && electron-builder --linux --publish never",
+    "dist:win": "electron-vite build && electron-builder --win --publish never",
+    "dist:mac": "electron-vite build && electron-builder --mac --publish never"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@huggingface/transformers": "^3.8.1",
     "kokoro-js": "^1.2.1",
-    "openai": "^7.74.0"
+    "openai": "^7.74.0",
+    "sharp": "file:stubs/sharp"
   },
   "devDependencies": {
     "@ricky0123/vad-web": "^0.0.31",
@@ -29,7 +32,9 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
   },
-  "author": "Glimpse",
+  "author": {
+    "name": "Johann Tschetter"
+  },
   "build": {
     "appId": "app.glimpse.desktop",
     "productName": "Glimpse",
@@ -40,11 +45,7 @@
     "files": [
       "out/**",
       "package.json",
-      "!node_modules/onnxruntime-node/bin/napi-v3/{darwin,win32}/**",
-      "!node_modules/onnxruntime-node/bin/napi-v3/linux/arm64/**",
-      "!node_modules/onnxruntime-node/bin/napi-v3/linux/x64/libonnxruntime_providers_{cuda,tensorrt}.so",
       "!node_modules/@huggingface/transformers/node_modules/onnxruntime-web/**",
-      "!node_modules/@img/sharp-*musl*/**",
       "!node_modules/onnxruntime-web/**",
       "!node_modules/@huggingface/transformers/dist/{ort-wasm*,transformers.js,transformers.min.js,transformers.web*}",
       "!node_modules/@huggingface/transformers/{src,types}/**",
@@ -53,23 +54,96 @@
       "!**/*.{map,d.ts,d.mts,md}"
     ],
     "asarUnpack": [
-      "node_modules/onnxruntime-node/**",
-      "node_modules/sharp/**",
-      "node_modules/@img/**"
+      "node_modules/onnxruntime-node/**"
     ],
     "linux": {
       "target": [
-        "deb",
-        "AppImage"
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "executableName": "glimpse",
       "icon": "build/icon.png",
       "category": "Utility",
-      "maintainer": "Glimpse",
-      "synopsis": "Talk to Claude while it looks at your screen",
-      "description": "Press one button and talk. Claude sees your screen, answers out loud, and points things out with arrows and circles.",
-      "syncDesktopName": true
+      "maintainer": "Johann Tschetter",
+      "synopsis": "Talk to an AI while it looks at your screen",
+      "description": "Press one button and talk. Glimpse sees your screen, answers out loud, and points things out with arrows and circles.",
+      "syncDesktopName": true,
+      "files": [
+        "!node_modules/onnxruntime-node/bin/napi-v3/{darwin,win32}/**",
+        "!node_modules/onnxruntime-node/bin/napi-v3/linux/arm64/**",
+        "!node_modules/onnxruntime-node/bin/napi-v3/linux/x64/libonnxruntime_providers_{cuda,tensorrt}.so"
+      ]
+    },
+    "artifactName": "Glimpse-${version}-${os}-${arch}.${ext}",
+    "deb": {
+      "artifactName": "glimpse_${version}_amd64.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "files": [
+        "!node_modules/onnxruntime-node/bin/napi-v3/{darwin,linux}/**",
+        "!node_modules/onnxruntime-node/bin/napi-v3/win32/arm64/**"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Glimpse-Setup-${version}.${ext}",
+      "shortcutName": "Glimpse",
+      "createDesktopShortcut": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "files": [
+        "!node_modules/onnxruntime-node/bin/napi-v3/{linux,win32}/**"
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Glimpse listens so you can ask questions out loud. Speech is turned into text on this Mac.",
+        "NSScreenCaptureUsageDescription": "Glimpse looks at your screen so it can tell you where to click."
+      }
+    },
+    "dmg": {
+      "artifactName": "Glimpse-${version}-mac-${arch}.${ext}"
     }
   },
-  "desktopName": "glimpse.desktop"
+  "desktopName": "glimpse.desktop",
+  "overrides": {
+    "sharp": "$sharp"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jtschet1/glimpse.git"
+  },
+  "homepage": "https://github.com/jtschet1/glimpse"
 }

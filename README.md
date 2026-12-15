@@ -1,150 +1,198 @@
 # Glimpse
 
-Talk to an AI while it looks at your screen. Press the big button and just talk.
-Glimpse answers out loud and points at things on your screen with arrows, boxes,
-and circles, like a patient friend helping over a screen share. When you need to
-type something longer (an email, a search, some code), it puts the text in a
-box with a Copy button.
+**Talk to an AI while it looks at your screen.** Press the big button and ask
+out loud: "Where do I turn on captions?", "Is this email a scam?", "Help me reply
+to Linda." Glimpse answers out loud and points at things on your screen with
+arrows, boxes, and circles, like a patient friend helping over a screen share.
 
-You choose the AI: Claude, OpenAI, Gemini, OpenRouter, any OpenAI-compatible
-server, or a model running on your own computer with Ollama or LM Studio. With a
-local model, nothing leaves the computer: speech, screenshots and the AI all run
-on it.
+<p align="center">
+  <img src="docs/talk-window.png" alt="The Glimpse window: a big Stop button, the reply as a caption, and Mic and Screen switches" width="420">
+  &nbsp;
+  <img src="docs/copy-box.png" alt="A copy box with a drafted email and a Copy button" width="380">
+</p>
+
+- **Made to be simple.** One big button. No typing, no menus. It's built for
+  people who find computers confusing, and for the helper who sets it up for
+  them.
+- **You choose the AI.** Run a model on your own computer with Ollama or
+  LM Studio, so nothing leaves it, or use Claude, OpenAI, Gemini, OpenRouter, or
+  any OpenAI-compatible server.
+- **Private by design.** Speech recognition and the voice always run on your
+  computer. Mic and Screen switches work like a video call's, a blue edge
+  flashes every time Glimpse looks at the screen, and an optional log keeps a
+  copy of exactly what was sent.
+- **Free and open source** under the MIT license.
+
+## Download
+
+Get the latest version from the
+**[Releases page](https://github.com/jtschet1/glimpse/releases/latest)**:
+
+| Your computer | Download | |
+| --- | --- | --- |
+| **Windows** 10 or 11 | `Glimpse-Setup-<version>.exe` | Double-click to install. |
+| **Mac** with Apple silicon (M1 or later) | `Glimpse-<version>-mac-arm64.dmg` | Open it and drag Glimpse to Applications. |
+| **Mac** with Intel | `Glimpse-<version>-mac-x64.dmg` | Same as above. |
+| **Linux**: Ubuntu, Debian, Mint, Pop!_OS | `glimpse_<version>_amd64.deb` | `sudo apt install ./glimpse_<version>_amd64.deb` |
+| **Linux**: other distributions | `Glimpse-<version>-linux-x86_64.AppImage` | Make it executable, then double-click it. |
+
+Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…"
+means Apple silicon, "Processor: Intel" means Intel.
+
+### The first time you open it
+
+Glimpse isn't signed with a paid Apple or Microsoft certificate yet, so your
+computer will be cautious the first time:
+
+- **Windows:** if a blue "Windows protected your PC" box appears, click
+  **More info**, then **Run anyway**.
+- **Mac:** if macOS says it can't check Glimpse, open **System Settings →
+  Privacy & Security**, scroll down, and click **Open Anyway** next to Glimpse.
+  (If it says the app "is damaged", run `xattr -cr /Applications/Glimpse.app`
+  in Terminal, then open it again.)
+- **Mac permissions:** allow the **microphone** when asked. To let Glimpse see
+  the screen, turn Glimpse on under **System Settings → Privacy & Security →
+  Screen & System Audio Recording**, then quit and reopen Glimpse. Glimpse
+  reminds you if this is missing.
+
+On first start Glimpse downloads its speech models (about 390 MB, once). After
+that it starts in a few seconds and speech works offline.
+
+## Set it up
+
+Click the **gear** on the Glimpse window, choose an AI under **AI provider**,
+pick a model, and click **Test connection**. That's it: from then on, the big
+button is all anyone needs.
+
+| Provider | What you need | |
+| --- | --- | --- |
+| **Ollama** (on your computer) | [Ollama](https://ollama.com) 0.7 or newer and a vision model, e.g. `ollama pull qwen2.5vl:7b` | Free and fully private. A 7B model runs well on a graphics card with 8 GB or more. |
+| **LM Studio** (on your computer) | [LM Studio](https://lmstudio.ai) with a vision model loaded and its local server started | Free and fully private. |
+| **Claude** (Anthropic) | An API key from [console.anthropic.com](https://console.anthropic.com) | The most accurate pointing so far. |
+| **OpenAI** | An API key from [platform.openai.com](https://platform.openai.com) | Choose a model that accepts images. |
+| **Google Gemini** | An API key from [Google AI Studio](https://aistudio.google.com) | |
+| **OpenRouter** | An API key from [openrouter.ai](https://openrouter.ai) | One key, many models. |
+| **Other** | The server's address, and a key if it needs one | Anything with an OpenAI-style `/v1/chat/completions` endpoint: llama.cpp, vLLM, a company gateway… |
+
+The model must be able to **see images**. **Load model list** shows what your
+provider offers. Small local models describe the screen well, but their arrows
+land less precisely than the big cloud models'.
+
+Cloud providers bill the account the key belongs to; each question sends one
+screenshot. Keys are stored encrypted on your computer, one per provider.
+
+## Use it
+
+| | |
+| --- | --- |
+| **Big button** | Start or stop a conversation. Then just talk; there's nothing to hold down. Green means listening, amber means thinking. |
+| **Interrupt** | Start talking while Glimpse is speaking and it stops to listen. |
+| **Mic** | Mute and unmute the microphone. |
+| **Screen** | Stop and start sharing the screen. A blue edge flashes each time Glimpse looks. |
+| **Copy box** | When you ask for something to type (an email, a search, a command), Glimpse puts it in a box. Click **Copy**, click where it goes, and paste with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>V</kbd> on a Mac). |
+| **Shortcut** | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> (<kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>G</kbd> on a Mac) starts and stops Glimpse from anywhere. Change it in settings. |
+| **Gear** | Settings: AI provider, voice, speaking speed, interruptions, privacy check. |
+| **Power button** | Quit Glimpse. |
+
+Glimpse also watches out for common scams (fake virus warnings, gift-card
+requests, "call this number") and calmly says so. The mic stays on during a
+conversation, so Glimpse is told to stay quiet when what it heard clearly
+wasn't meant for it, like the TV.
+
+### Check what was sent
+
+Turn on **Keep a copy of everything sent to the AI** in settings. Every request
+is then saved as it leaves Glimpse (the exact screenshot and words, never your
+key) and **Open folder** shows them. Copies are deleted after 7 days.
 
 ## How it works
 
 ```
- microphone ──► voice detection ──► Whisper (local) ──► "where's the settings button?"
-                                                              │
- screen ──────────► screenshot of the screen you're looking at ┤
-                                                              ▼
-                               the AI you chose (cloud or local) answers:
-                               { say: "Click the gear I circled.", marks: [...], copy: {...} }
-                                     │                    │                    │
-                   Kokoro voice (local) ◄┘      see-through overlay ◄┘     copy box ◄┘
-                   speaks sentence by sentence  draws arrow/box/circle     text to paste
+ microphone ──► voice detection ──► Whisper (on your computer) ──► "where's the settings button?"
+                                                                          │
+ screen ──────────────► screenshot of the screen you're looking at ───────┤
+                                                                          ▼
+                                       the AI you chose (cloud or local) answers:
+                                       { say: "Click the gear I circled.", marks: [...], copy: {...} }
+                                              │                    │                  │
+                Kokoro voice (on your computer) ◄┘   see-through overlay ◄┘    copy box ◄┘
+                speaks sentence by sentence          draws arrow/box/circle    text to paste
 ```
 
-- **Hands-free.** Voice detection (Silero) notices when you start and stop
-  talking, so there's no button to hold. You can interrupt just by talking.
-- **Private speech.** Speech-to-text (Whisper) and the voice (Kokoro) always run
-  on the computer. Only the transcribed words and a screenshot go to the AI.
-- **Mute and stop sharing.** The **Mic** and **Screen** switches work like a
-  video call's. Each screenshot flashes a blue edge around the screen so you
-  always know when Glimpse looked.
-- **Fast replies.** The spoken text streams in and is read aloud one sentence at
-  a time, while the AI is still writing the rest.
-- **Looks out for you.** It's told to recognise common scams (fake virus pop-ups,
-  gift-card requests, "call this number") and calmly warn you.
-- **Ignores the TV.** The mic is always on, so the AI is told to stay quiet when
-  what it heard clearly wasn't meant for it.
+Only the transcribed words and the screenshot go to the AI, and with Ollama or
+LM Studio those never leave your computer either. The reply streams in and is
+spoken one sentence at a time while the AI is still writing the rest.
 
-## Install on Linux
+## Known limitations
 
-Build the installers (needs Node 22 or newer):
+- **Linux needs an X11 session.** Wayland (the default on recent Ubuntu and
+  Fedora) handles screen capture, see-through windows and global shortcuts
+  differently; at the login screen, choose "Ubuntu on Xorg" or similar.
+- **Mac and Windows builds are new** and less tested than Linux. Please
+  [report problems](https://github.com/jtschet1/glimpse/issues).
+- **English only** for now (speech recognition and the voice).
+- On several monitors, Glimpse looks at the one with the mouse pointer.
+
+## Build it yourself
+
+You need [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
+git clone https://github.com/jtschet1/glimpse.git
+cd glimpse
 npm install
-npm run dist:linux
+npm run dev
 ```
 
-This makes two files in `dist/`:
+| Command | |
+| --- | --- |
+| `npm run dev` | Run with hot reloading |
+| `npm run typecheck` | Check types |
+| `npm run dist:linux` | Build the `.deb` and AppImage into `dist/` |
+| `npm run dist:win` | Build the Windows installer (run on Windows) |
+| `npm run dist:mac` | Build the Mac disk images (run on a Mac) |
 
-- `glimpse_0.1.0_amd64.deb` for Ubuntu, Pop!_OS, Debian and friends. Install it
-  with `sudo apt install ./dist/glimpse_0.1.0_amd64.deb`. Glimpse then appears
-  in the app launcher with its icon.
-- `Glimpse-0.1.0.AppImage` runs on most other distributions without
-  installing: make it executable and double-click it.
+Every push to `main` builds all three platforms on GitHub Actions, and the
+installers are attached to each run. Pushing a version tag (`git tag v0.2.0 &&
+git push origin v0.2.0`) also makes a draft release with them.
 
-The first start downloads the speech models (about 390 MB) into the app's data
-folder. After that, Glimpse starts in a few seconds and speech works offline.
+Handy flags for testing (after `--` in dev mode, or on the installed app):
 
-## Choose the AI
-
-Open settings (the gear on the Glimpse window) and pick a provider under
-**AI provider**, then a model, and press **Test connection**.
-
-| Provider | What you need | Notes |
-| --- | --- | --- |
-| Ollama (on this computer) | [Ollama](https://ollama.com) and a vision model, e.g. `ollama pull qwen2.5vl:7b` (needs Ollama 0.7 or newer) | Fully local and free. A 7B model wants a GPU with about 8 GB. |
-| LM Studio (on this computer) | LM Studio with a vision model loaded and its local server started | Fully local and free. |
-| Claude (Anthropic) | An API key from console.anthropic.com, or `ant auth login` | The most accurate pointing in testing so far. |
-| OpenAI | An API key from platform.openai.com | Pick a model that accepts images. |
-| Google Gemini | An API key from Google AI Studio | Positions use Gemini's 0 to 1000 scale. |
-| OpenRouter | An API key from openrouter.ai | One key, many models. |
-| Other | The server's address, and a key if it needs one | Anything with an OpenAI-style `/v1/chat/completions`. |
-
-**Load model list** asks the provider which models it offers. The model must be
-able to see images; text-only models can't help with the screen. Smaller local
-models are good at describing the screen, but their arrows land less precisely
-than the big cloud models'.
-
-Keys are stored encrypted on the computer, one per provider. Cloud providers
-bill the account the key belongs to; each question sends one screenshot.
-
-## Using it
-
-- **Big button:** start or stop talking. It glows green while listening, turns
-  amber while thinking, and shows captions of what Glimpse says.
-- **Mic / Screen:** turn the microphone or screen sharing off and on.
-- **Copy box:** appears with text to paste; click **Copy**, then paste with
-  <kbd>Ctrl</kbd>+<kbd>V</kbd>. It fades a few seconds after copying.
-- **Keyboard:** <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> starts and stops it
-  (you can change this in settings).
-- **Settings** (gear): AI provider and model, voice, speaking speed, whether you
-  can interrupt by talking, and the privacy check.
-- **Quit:** the power button next to the gear.
-
-### Privacy check
-
-Settings has **Keep a copy of everything sent to the AI**. While it's on, every
-request is saved as it leaves Glimpse (the exact screenshot and words) in the
-app's data folder under `sent-to-ai/`, and **Open folder** shows them. Copies are
-deleted after 7 days. API keys are never saved.
-
-## Development
-
-```bash
-npm install
-npm run dev          # hot-reloading dev mode
-npm run typecheck
-npm run build && npm start   # production build, without packaging
-```
-
-Handy flags (pass to `electron .` after `npm run build`, or to the AppImage):
-
-- `--demo` draws sample marks and speaks a test line, without needing an AI.
+- `--demo` draws sample marks and speaks a test line, with no AI needed.
 - `--ask "where is the settings button"` (repeatable) runs a turn with typed
   text instead of the microphone.
 
-`scripts/dev/try-speech.mjs` checks the local speech models' speed outside the app.
+### Where things are
 
-### Layout
-
-| Path | What it does |
+| Path | |
 | --- | --- |
-| `src/main/index.ts` | App lifecycle, windows, conversation state, IPC |
-| `src/main/providers.ts` | The AI providers Glimpse offers, and their screenshot sizes |
-| `src/main/brain.ts` | What every provider adapter shares: turn interface, streaming speech, mark checks |
+| `src/main/index.ts` | App lifecycle, windows, conversation state, permissions |
+| `src/main/providers.ts` | The AI providers and their screenshot sizes |
+| `src/main/brain.ts` | What every provider shares: the turn interface, streaming speech, mark checks |
 | `src/main/claude.ts` | Claude adapter (Anthropic API, `respond` tool, prompt caching) |
-| `src/main/openai-compat.ts` | Adapter for OpenAI-compatible APIs and local servers (JSON replies) |
+| `src/main/openai-compat.ts` | Adapter for OpenAI-compatible APIs and local servers |
 | `src/main/prompt.ts` | System prompt and the reply format |
-| `src/main/capture.ts` | Screenshots and the image-size math |
-| `src/main/sent-log.ts` | The optional privacy log of everything sent |
+| `src/main/capture.ts` | Screenshots and image-size math |
+| `src/main/sent-log.ts` | The optional log of everything sent |
 | `src/main/speech.ts`, `speech-worker.ts` | Whisper and Kokoro, each in its own process |
 | `src/renderer/pill/` | The talk window: button, switches, mic, voice detection, playback |
 | `src/renderer/overlay/` | The click-through drawing layer |
 | `src/renderer/copy/` | The copy box |
 | `src/renderer/settings/` | The settings page |
+| `stubs/sharp/` | Stand-in for an image library the speech models never use, so no per-platform image code has to ship |
 
-## Status
+## Contributing
 
-Working and packaged on Linux (X11). Not yet done:
+Bug reports, ideas and pull requests are welcome. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
-- Wayland sessions (screen capture, the click-through overlay, and the global
-  shortcut all work differently there).
-- Installers for Windows and macOS (macOS also needs its Screen Recording
-  permission), ideally with the speech models bundled so there's no first-run
-  download.
-- Measuring how well each provider's models point at things.
-- A real-world tune of interruption and background-noise handling.
+## License
+
+[MIT](LICENSE) © 2026 Johann Tschetter
+
+Glimpse uses [Whisper](https://github.com/openai/whisper) and
+[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) via
+[Transformers.js](https://github.com/huggingface/transformers.js), and
+[Silero VAD](https://github.com/snakers4/silero-vad) via
+[vad-web](https://github.com/ricky0123/vad). It is not affiliated with
+Anthropic, OpenAI, Google, or any AI provider.
