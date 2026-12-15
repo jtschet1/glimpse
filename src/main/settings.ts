@@ -23,6 +23,7 @@ interface Stored {
   bargeIn: boolean;
   hotkey: string;
   keepSentLog: boolean;
+  followScroll: boolean;
   theme: string;
 }
 
@@ -36,6 +37,7 @@ const DEFAULTS: Stored = {
   bargeIn: true,
   hotkey: "CommandOrControl+Alt+G",
   keepSentLog: false,
+  followScroll: true,
   theme: DEFAULT_THEME,
 };
 
@@ -80,6 +82,7 @@ export function getSettings(): Settings {
     bargeIn: s.bargeIn,
     hotkey: s.hotkey,
     keepSentLog: s.keepSentLog,
+    followScroll: s.followScroll,
     theme: getTheme(s.theme).id,
   };
 }
@@ -99,6 +102,7 @@ export function updateSettings(patch: Partial<Omit<Settings, "hasKey">>): Settin
   if (patch.bargeIn !== undefined) s.bargeIn = !!patch.bargeIn;
   if (patch.hotkey !== undefined) s.hotkey = String(patch.hotkey);
   if (patch.keepSentLog !== undefined) s.keepSentLog = !!patch.keepSentLog;
+  if (patch.followScroll !== undefined) s.followScroll = !!patch.followScroll;
   if (patch.theme !== undefined) s.theme = getTheme(String(patch.theme)).id;
   save(s);
   return getSettings();

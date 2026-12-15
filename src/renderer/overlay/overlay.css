@@ -17,9 +17,9 @@ svg { width: 100vw; height: 100vh; display: block; }
 /* After a mark is drawn: arrows nudge toward the target, rings breathe. */
 .nudge { animation: nudge 1.5s ease-in-out infinite; }
 @keyframes nudge { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(var(--nx), var(--ny)); } }
-.wash { fill: var(--mark); opacity: 0; }
-.wash.on { animation: wash 2.2s ease-in-out infinite; }
-@keyframes wash { 0%, 100% { opacity: 0.05; } 50% { opacity: 0.16; } }
+/* While the page moves, marks step aside (quickly), then fade back in where they belong. */
+.track { transition: opacity 220ms ease-out; }
+.track.gone { opacity: 0; transition-duration: 90ms; }
 
 .label { opacity: 0; transform-box: fill-box; transform-origin: center; }
 .label.on { animation: pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }

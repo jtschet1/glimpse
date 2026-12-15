@@ -6,6 +6,36 @@ export type Mark =
   | { type: "box"; x: number; y: number; width: number; height: number; label?: string }
   | { type: "circle"; x: number; y: number; radius: number; label?: string };
 
+/** A rectangle in overlay (display DIP) coordinates. */
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * What the overlay needs to keep marks on what they point at while the page
+ * scrolls: a live view of the display (watched on this computer only, never
+ * sent anywhere) and the screenshot the marks were made from.
+ */
+export interface TrackInfo {
+  /** Part of the source that is this display, as fractions; null when the source is just this display. */
+  crop: { x: number; y: number; w: number; h: number } | null;
+  /** Source size in physical pixels. */
+  width: number;
+  height: number;
+  /** The screenshot (JPEG) the AI saw. */
+  ref: Uint8Array;
+  /** Glimpse's own windows, which don't scroll with the page. */
+  obstacles: Rect[];
+}
+
+export interface MarksPayload {
+  marks: Mark[];
+  track: TrackInfo | null;
+}
+
 /** What the talk window shows. The main process owns this state. */
 export type Phase =
   | "off" // conversation not started
@@ -81,6 +111,12 @@ export interface Settings {
   hotkey: string;
   /** Keep a local copy of everything sent to Claude (for checking privacy). */
   keepSentLog: boolean;
+  /**
+   * Bring marks back in the right place after the page scrolls. Needs Glimpse to
+   * watch the screen (on this computer only) while marks are showing; off means
+   * it never looks between questions.
+   */
+  followScroll: boolean;
   /** Color palette id (see themes.ts). */
   theme: string;
 }

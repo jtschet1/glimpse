@@ -1,9 +1,9 @@
 // Glimpse main process: owns the windows, the conversation state, the local
 // speech models and the screen overlay.
-import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, ipcMain, net, protocol, screen, session, shell, systemPreferences, type Display } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, globalShortcut, webContents, ipcMain, net, protocol, screen, session, shell, systemPreferences, type Display } from "electron";
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { activeDisplay, captureDisplay, type Screenshot } from "./capture";
+import { activeDisplay, captureDisplay, liveSourceFor, type Screenshot } from "./capture";
 import { getTheme } from "../shared/themes";
 import type { Brain, RawMark, TurnResult } from "./brain";
 import { ClaudeBrain, listClaudeModels } from "./claude";
@@ -12,7 +12,7 @@ import { fitFor, getProvider, PROVIDER_INFO } from "./providers";
 import { clearSentLog, recordingFetch, sentLogCount, sentLogFolder } from "./sent-log";
 import { getApiKey, getSettings, setApiKey, updateSettings } from "./settings";
 import { Speech } from "./speech";
-import type { AudioChunk, CopyText, Mark, Phase, Settings, UiState } from "../shared/types";
+import type { AudioChunk, CopyText, Mark, MarksPayload, Phase, Rect, Settings, TrackInfo, UiState } from "../shared/types";
 
 const log = (...a: unknown[]) => console.log("[glimpse]", ...a);
 
@@ -352,7 +352,40 @@ function showMarks(raw: RawMark[], shot: Screenshot) {
     return { type: "arrow", x: m.x * kx, y: m.y * ky, label: m.label };
   });
   marksShown = true;
-  showOverlay(d, "glimpse:marks", marks);
+  const token = ++marksToken;
+  void (async () => {
+    // A live view so the marks can come back in the right place after the page
+    // scrolls: only if the person allows it in Settings, on this computer only,
+    // while marks are showing and Screen is on. Never sent anywhere.
+    let track: TrackInfo | null = null;
+    if (getSettings().followScroll && state.screen) {
+      try {
+        const src = await liveSourceFor(d);
+        liveSource = src.source;
+        track = { crop: src.crop, width: src.width, height: src.height, ref: Buffer.from(shot.data, "base64"), obstacles: obstacles(d) };
+      } catch (err) {
+        log("marks won't come back after scrolling:", err);
+      }
+    }
+    if (token !== marksToken || !marksShown) return;
+    const payload: MarksPayload = { marks, track };
+    showOverlay(d, "glimpse:marks", payload);
+  })();
+}
+
+let marksToken = 0;
+/** The screen the overlay may watch while marks are showing (see the display-media handler). */
+let liveSource: Electron.DesktopCapturerSource | null = null;
+
+/** Glimpse's own windows on display `d`, in the overlay's coordinates. */
+function obstacles(d: Display): Rect[] {
+  const out: Rect[] = [];
+  for (const w of [pill, copyWin]) {
+    if (!w || w.isDestroyed()) continue; // (a hidden copy box is masked too: it can appear any moment)
+    const b = w.getBounds();
+    out.push({ x: b.x - d.bounds.x, y: b.y - d.bounds.y, width: b.width, height: b.height });
+  }
+  return out;
 }
 
 let marksShown = false;
@@ -381,6 +414,8 @@ function showOverlay(d: Display, channel: string, payload?: unknown) {
 
 function clearMarks() {
   marksShown = false;
+  marksToken++;
+  liveSource = null;
   clearTimeout(lookTimer);
   lookTimer = undefined;
   if (!overlay) return;
@@ -427,6 +462,9 @@ function placeCopy() {
   const area = screen.getDisplayMatching(p).workArea;
   const height = Math.min(copyHeight, p.y - area.y - 8);
   copyWin.setBounds({ x: p.x + p.width - COPY_W, y: p.y - height + 4, width: COPY_W, height });
+  if (marksShown && overlay && !overlay.isDestroyed()) {
+    overlay.webContents.send("glimpse:obstacles", obstacles(screen.getDisplayMatching(overlay.getBounds())));
+  }
 }
 
 function showCopy(copy: CopyText) {
@@ -590,6 +628,11 @@ ipcMain.handle("settings:update", (_e, patch: Partial<Settings>) => {
   const before = getSettings().hotkey;
   const themeBefore = getSettings().theme;
   const s = updateSettings(patch);
+  if (!s.followScroll && liveSource) {
+    // Stop watching the screen right away.
+    liveSource = null;
+    if (overlay && !overlay.isDestroyed()) overlay.webContents.send("glimpse:untrack");
+  }
   if (s.theme !== themeBefore) for (const w of BrowserWindow.getAllWindows()) w.webContents.send("glimpse:theme", s.theme);
   if (s.hotkey !== before) registerHotkey(before);
   if (state.phase === "needs-setup") setPhase(active ? "listening" : "off");
@@ -668,12 +711,34 @@ app.whenReady().then(async () => {
     return net.fetch(pathToFileURL(path).toString());
   });
 
-  // Only the microphone (never the camera) may be used, and only by our own pages.
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+  // Only the microphone (never the camera) may be used, and only by our own pages;
+  // the screen only by the overlay, as below.
+  /** May the overlay watch the screen right now (marks showing, Screen on)? */
+  const overlayMayWatch = (wc: Electron.WebContents | null) =>
+    !!wc && wc === overlay?.webContents && marksShown && state.screen && getSettings().followScroll && !!liveSource;
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
     const types = (details as { mediaTypes?: string[] }).mediaTypes ?? [];
-    callback(permission === "media" && types.every((t) => t === "audio"));
+    if (permission === "display-capture") return callback(overlayMayWatch(wc));
+    callback(permission === "media" && types.every((t) => t === "audio")); // the microphone, in the talk window
   });
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === "media");
+  // The overlay's live view of the screen, so marks come back in place after a scroll:
+  // only for the overlay, only while marks are showing and screen sharing is on,
+  // and only the display the marks are on. It is never recorded or sent.
+  session.defaultSession.setDisplayMediaRequestHandler(
+    (request, callback) => {
+      const wc = request.frame ? webContents.fromFrame(request.frame) : undefined;
+      const ok = overlayMayWatch(wc ?? null);
+      if (!ok) {
+        log("refused a screen view request");
+        return callback({});
+      }
+      callback({ video: liveSource! });
+    },
+    { useSystemPicker: false },
+  );
+  session.defaultSession.setPermissionCheckHandler((wc, permission) =>
+    permission === "display-capture" ? overlayMayWatch(wc) : permission === "media",
+  );
 
   // Linux compositors need a moment before transparent windows work reliably.
   if (process.platform === "linux") await sleep(300);

@@ -1,8 +1,9 @@
 // Draws Glimpse's hints (arrows, boxes, circles) in a click-through window that
 // covers the screen, as if with a glowing marker: a pen tip travels along each
 // stroke, one mark after another. Coordinates arrive in this window's pixels.
-import type { Mark } from "../../shared/types";
+import type { Mark, Rect } from "../../shared/types";
 import { followTheme } from "../shared/theme";
+import { Tracker } from "./tracker";
 
 followTheme();
 
@@ -12,6 +13,23 @@ const FADE_AFTER_MS = 90_000;
 const LAYERS = ["edge", "bloom", "ink", "shine"] as const;
 let fadeTimer: number | undefined;
 let frame: number | undefined;
+let tracker: Tracker | null = null;
+
+/** One mark on screen: everything it drew, moved together when the page scrolls. */
+interface Drawn {
+  group: SVGGElement;
+  /** The stroke paths, in the mark's own coordinates (for masking it out of the live view). */
+  paths: string[];
+  label: Rect | null;
+  /** The patch of screen it points at, to find again after a scroll. */
+  region: Rect;
+  /** How far it's been moved from where it was drawn. */
+  dx: number;
+  dy: number;
+  paths2d?: Path2D[];
+}
+let drawn: Drawn[] = [];
+let current: Drawn; // the mark being built
 
 function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) {
   const node = document.createElementNS(NS, tag);
@@ -23,6 +41,7 @@ function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, 
 // ---- the drawing timeline ------------------------------------------------------
 /** One pen stroke: the same path in every layer, revealed together. */
 interface Stroke {
+  owner: Drawn;
   layers: SVGPathElement[];
   length: number;
   start: number;
@@ -47,7 +66,8 @@ function stroke(parent: Element, d: string, pause = 70): Stroke {
     p.style.strokeDashoffset = String(length + 2);
   }
   const duration = Math.min(900, 240 + length * 1.1);
-  const s: Stroke = { layers, length, start: cursor, duration };
+  current.paths.push(d);
+  const s: Stroke = { owner: current, layers, length, start: cursor, duration };
   strokes.push(s);
   cursor += duration + pause;
   return s;
@@ -67,13 +87,17 @@ function play() {
   const tick = (now: number) => {
     t0 ??= now; // start when the window is actually showing frames
     const t = now - t0;
-    let drawing: DOMPoint | null = null;
+    let drawing: { x: number; y: number } | null = null;
     for (const s of strokes) {
       const p = Math.min(1, Math.max(0, (t - s.start) / s.duration));
       const shown = ease(p) * s.length;
       for (const layer of s.layers) layer.style.strokeDashoffset = String(s.length + 2 - shown);
-      if (p > 0 && p < 1) drawing = s.layers[2].getPointAtLength(shown);
+      if (p > 0 && p < 1) {
+        const pt = s.layers[2].getPointAtLength(shown);
+        drawing = { x: pt.x + s.owner.dx, y: pt.y + s.owner.dy };
+      }
     }
+    tipAt = drawing;
     while (steps.length && steps[0].at <= t) steps.shift()!.run();
     if (drawing) tip.setAttribute("transform", `translate(${drawing.x} ${drawing.y})`);
     tip.classList.toggle("on", !!drawing);
@@ -85,7 +109,7 @@ function play() {
 
 // ---- labels --------------------------------------------------------------------
 function label(text: string, x: number, y: number) {
-  const g = el("g", { class: "label" }, svg);
+  const g = el("g", { class: "label" }, current.group);
   const t = el("text", { x, y }, g);
   t.textContent = text;
   const w = t.getComputedTextLength() + 48;
@@ -97,6 +121,7 @@ function label(text: string, x: number, y: number) {
   t.setAttribute("y", String(cy));
   g.insertBefore(el("rect", { x: cx - w / 2, y: cy - h / 2, width: w, height: h, rx: h / 2 }), t);
   g.insertBefore(el("circle", { cx: cx - w / 2 + 18, cy, r: 4.5 }), t);
+  current.label = { x: cx - w / 2, y: cy - h / 2, width: w, height: h };
   then(() => g.classList.add("on"), 40);
 }
 
@@ -110,6 +135,50 @@ function wobble(seed: number) {
 }
 
 // ---- marks ---------------------------------------------------------------------
+/** Starts a new mark that follows `region` of the screen. */
+function begin(region: Rect) {
+  current = { group: el("g", { class: "track" }, svg), paths: [], label: null, region, dx: 0, dy: 0 };
+  drawn.push(current);
+}
+
+/** A patch centred on (cx, cy) with plenty of surroundings: big enough to tell apart from look-alikes. */
+function around(cx: number, cy: number, w: number, h: number): Rect {
+  const width = Math.min(640, Math.max(280, w));
+  const height = Math.min(440, Math.max(200, h));
+  return { x: cx - width / 2, y: cy - height / 2, width, height };
+}
+
+/** Where the pen tip is, while drawing (overlay coordinates). */
+let tipAt: { x: number; y: number } | null = null;
+
+/** Paints everything this overlay shows, so the tracker can ignore it. */
+function paintOwn(ctx: OffscreenCanvasRenderingContext2D) {
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const m of drawn) {
+    if (m.paths2d?.length !== m.paths.length) m.paths2d = m.paths.map((d) => new Path2D(d)); // (strokes can be added while drawing)
+    ctx.save();
+    ctx.translate(m.dx, m.dy);
+    ctx.lineWidth = 50; // ink, glow and the arrow's nudge
+    for (const p of m.paths2d) ctx.stroke(p);
+    if (m.label) ctx.fillRect(m.label.x - 12, m.label.y - 12, m.label.width + 24, m.label.height + 24);
+    ctx.restore();
+  }
+  if (tipAt) {
+    ctx.beginPath();
+    ctx.arc(tipAt.x, tipAt.y, 32, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (looked.classList.contains("show")) {
+    // The green edge glow after a screenshot.
+    const b = 90;
+    ctx.fillRect(0, 0, innerWidth, b);
+    ctx.fillRect(0, innerHeight - b, innerWidth, b);
+    ctx.fillRect(0, 0, b, innerHeight);
+    ctx.fillRect(innerWidth - b, 0, b, innerHeight);
+  }
+}
+
 function drawArrow(m: Extract<Mark, { type: "arrow" }>, i: number) {
   const W = innerWidth;
   const H = innerHeight;
@@ -130,7 +199,8 @@ function drawArrow(m: Extract<Mark, { type: "arrow" }>, i: number) {
   const a1 = endAng + Math.PI - 0.52;
   const a2 = endAng + Math.PI + 0.48;
 
-  const g = el("g", {}, svg);
+  begin(around(m.x, m.y, 420, 300));
+  const g = el("g", {}, current.group);
   stroke(g, `M${tail.x},${tail.y} Q${ctrl.x},${ctrl.y} ${tip.x},${tip.y}`, 40);
   // The head in one stroke: barb, into the point, out the other barb.
   stroke(
@@ -159,10 +229,8 @@ function drawBox(m: Extract<Mark, { type: "box" }>, i: number) {
     `M${x + r},${y + j()} L${x + w - r},${y + j()} Q${x + w},${y} ${x + w + j()},${y + r} ` +
     `L${x + w + j()},${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h + j()} ` +
     `L${x + r},${y + h + j()} Q${x},${y + h} ${x + j()},${y + h - r} L${x + j()},${y + r} Q${x},${y} ${x + r + 14},${y - 2}`;
-  const g = el("g", {}, svg);
-  const wash = el("rect", { x, y, width: w, height: h, rx: r, class: "wash" }, g);
-  stroke(g, d);
-  then(() => wash.classList.add("on"));
+  begin(around(m.x + m.width / 2, m.y + m.height / 2, m.width + 280, m.height + 240));
+  stroke(current.group, d);
   if (m.label) label(m.label, x + w / 2, y > 64 ? y - 32 : y + h + 32);
 }
 
@@ -180,15 +248,17 @@ function drawCircle(m: Extract<Mark, { type: "circle" }>, i: number) {
     const grow = 1 + (k / steps) * 0.07 + rnd() * 0.012;
     pts.push(`${m.x + Math.cos(a) * rx * grow},${m.y + Math.sin(a) * ry * grow}`);
   }
-  const g = el("g", {}, svg);
-  const wash = el("ellipse", { cx: m.x, cy: m.y, rx, ry, class: "wash" }, g);
-  stroke(g, `M${pts.join(" L")}`);
-  then(() => wash.classList.add("on"));
+  begin(around(m.x, m.y, 2 * rx + 280, 2 * ry + 240));
+  stroke(current.group, `M${pts.join(" L")}`);
   if (m.label) label(m.label, m.x, m.y + ry + 34);
 }
 
 // ---- lifecycle -----------------------------------------------------------------
 function clear() {
+  tracker?.stop();
+  tracker = null;
+  drawn = [];
+  tipAt = null;
   window.clearTimeout(fadeTimer);
   if (frame !== undefined) cancelAnimationFrame(frame);
   frame = undefined;
@@ -200,6 +270,12 @@ function clear() {
 }
 
 window.glimpse.onClear(clear);
+// Settings turned off "Put marks back after I scroll": stop watching now.
+window.glimpse.onUntrack(() => {
+  tracker?.stop();
+  tracker = null;
+});
+window.glimpse.onObstacles((rects) => tracker?.setObstacles(rects));
 
 const looked = document.getElementById("looked")!;
 window.glimpse.onLooked((top = 0) => {
@@ -209,7 +285,7 @@ window.glimpse.onLooked((top = 0) => {
   looked.classList.add("show");
 });
 
-window.glimpse.onMarks((marks) => {
+window.glimpse.onMarks(({ marks, track }) => {
   clear();
   marks.forEach((m, i) => {
     if (i > 0) cursor += 140; // a beat between marks, like lifting the pen
@@ -219,7 +295,29 @@ window.glimpse.onMarks((marks) => {
   });
   steps.sort((a, b) => a.at - b.at);
   play();
+  if (track) {
+    const t = new Tracker(
+      track,
+      drawn.map((m) => ({
+        region: m.region,
+        // Step aside while the page moves; come back where it belongs once it's still.
+        place: (at) => {
+          if (at) {
+            m.dx = at.dx;
+            m.dy = at.dy;
+            m.group.setAttribute("transform", `translate(${at.dx} ${at.dy})`);
+          }
+          m.group.classList.toggle("gone", !at);
+        },
+      })),
+      paintOwn,
+    );
+    tracker = t;
+    t.start().catch((err) => console.warn("marks won't come back after scrolling:", err));
+  }
   fadeTimer = window.setTimeout(() => {
+    tracker?.stop();
+    tracker = null;
     for (const node of Array.from(svg.children)) if (node.tagName !== "defs") node.classList.add("fade");
   }, FADE_AFTER_MS);
 });

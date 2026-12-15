@@ -94,12 +94,20 @@ screenshot. Keys are stored encrypted on your computer, one per provider.
 | **Interrupt** | Start talking while Glimpse is speaking and it stops to listen. |
 | **Copy box** | When you ask for something to type (an email, a search, a command), Glimpse puts it in a box. Click **Copy**, click where it goes, and paste with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>V</kbd> on a Mac). |
 | **Shortcut** | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd> (<kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>G</kbd> on a Mac) starts and stops Glimpse from anywhere. Change it in settings. |
-| **Settings** | AI provider, color palette, voice, speaking speed, interruptions, privacy check. |
+| **Settings** | AI provider, color palette, voice, speaking speed, interruptions, whether marks come back after a scroll, privacy check. |
 | **Power button** | Quit Glimpse. |
 
 When Glimpse points something out, it draws it on your screen like a glowing
 marker: arrows, boxes and circles appear stroke by stroke, then fade after a
-while or when you ask something new.
+while or when you ask something new. If you scroll or move the window, the
+marks step aside while it moves and come back on what they point at once it's
+still (or stay hidden while it's out of view). To do that, Glimpse keeps an eye
+on the screen while marks are showing and Screen is on. That happens entirely
+on your computer: nothing from it is sent anywhere or saved, and it stops the
+moment the marks go away or you turn Screen off. (On a Mac, the
+screen-recording icon in the menu bar shows while it runs.) If you'd rather
+Glimpse only ever looks when you ask it something, turn off **Put marks back
+after I scroll** in Settings; marks then stay where they were drawn.
 
 Glimpse also watches out for common scams (fake virus warnings, gift-card
 requests, "call this number") and calmly says so. The mic stays on during a
@@ -179,11 +187,11 @@ Handy flags for testing (after `--` in dev mode, or on the installed app):
 | `src/main/claude.ts` | Claude adapter (Anthropic API, `respond` tool, prompt caching) |
 | `src/main/openai-compat.ts` | Adapter for OpenAI-compatible APIs and local servers |
 | `src/main/prompt.ts` | System prompt and the reply format |
-| `src/main/capture.ts` | Screenshots and image-size math |
+| `src/main/capture.ts` | Screenshots, image-size math, and the screen the overlay may watch |
 | `src/main/sent-log.ts` | The optional log of everything sent |
 | `src/main/speech.ts`, `speech-worker.ts` | Whisper and Kokoro, each in its own process |
 | `src/renderer/pill/` | The talk window: button, switches, mic, voice detection, playback |
-| `src/renderer/overlay/` | The click-through drawing layer |
+| `src/renderer/overlay/` | The click-through drawing layer, and `tracker.ts`, which puts marks back on what they point at after a scroll |
 | `src/renderer/copy/` | The copy box |
 | `src/renderer/settings/` | The settings page |
 | `src/shared/themes.ts`, `src/renderer/shared/` | The color palettes and the styles every window shares |

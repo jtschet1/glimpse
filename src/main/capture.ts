@@ -1,6 +1,6 @@
 // Screenshots of the display the person is using, sized so Claude sees every
 // pixel we send (no server-side downscale), which keeps pointing accurate.
-import { desktopCapturer, screen, type Display } from "electron";
+import { desktopCapturer, screen, type DesktopCapturerSource, type Display } from "electron";
 
 // Claude Opus 5.5 is on the high-resolution image tier.
 const MAX_EDGE = 2576;
@@ -49,6 +49,9 @@ export function fittedSize(width: number, height: number): { width: number; heig
 
 /** The display under the mouse pointer: that's where the person is looking. */
 export function activeDisplay(): Display {
+  // For development tests only: GLIMPSE_TEST_POINT="x,y" picks the display there instead of the mouse's.
+  const test = process.env.ELECTRON_RENDERER_URL && process.env.GLIMPSE_TEST_POINT?.split(",").map(Number);
+  if (test && test.length === 2) return screen.getDisplayNearestPoint({ x: test[0], y: test[1] });
   return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 }
 
@@ -114,5 +117,49 @@ export async function captureDisplay(display: Display, fit: Fit = fittedSize): P
     width: target.width,
     height: target.height,
     display,
+  };
+}
+
+/** Part of a capture source, as fractions of its width and height. */
+export interface Crop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * The capture source for a live view of `display` (used to keep marks on what
+ * they point at while the page scrolls). Some Linux setups offer one source for
+ * the whole desktop; then `crop` says which part is this display.
+ */
+export async function liveSourceFor(
+  display: Display,
+): Promise<{ source: DesktopCapturerSource; crop: Crop | null; width: number; height: number }> {
+  const all = screen.getAllDisplays();
+  const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
+  if (sources.length === 0) throw new Error("no screen to capture");
+  const sf = display.scaleFactor;
+  let source = sources.find((s) => s.display_id === String(display.id));
+  if (!source && sources.length === all.length) source = sources[all.findIndex((d) => d.id === display.id)];
+  if (source) {
+    return { source, crop: null, width: Math.round(display.size.width * sf), height: Math.round(display.size.height * sf) };
+  }
+  const u = all.reduce(
+    (a, d) => ({
+      x: Math.min(a.x, d.bounds.x),
+      y: Math.min(a.y, d.bounds.y),
+      r: Math.max(a.r, d.bounds.x + d.bounds.width),
+      b: Math.max(a.b, d.bounds.y + d.bounds.height),
+    }),
+    { x: Infinity, y: Infinity, r: -Infinity, b: -Infinity },
+  );
+  const W = u.r - u.x;
+  const H = u.b - u.y;
+  return {
+    source: sources[0],
+    crop: { x: (display.bounds.x - u.x) / W, y: (display.bounds.y - u.y) / H, w: display.bounds.width / W, h: display.bounds.height / H },
+    width: Math.round(W * sf),
+    height: Math.round(H * sf),
   };
 }

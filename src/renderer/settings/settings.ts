@@ -45,6 +45,7 @@ const barge = $<HTMLInputElement>("barge");
 const effort = $<HTMLSelectElement>("effort");
 const hotkey = $<HTMLInputElement>("hotkey");
 const sentLog = $<HTMLInputElement>("sent-log");
+const follow = $<HTMLInputElement>("follow-scroll");
 
 function showCount(n: number) {
   $("sent-count").textContent = n === 1 ? "1 request saved" : `${n} requests saved`;
@@ -76,6 +77,7 @@ function show(s: Settings) {
   effort.value = s.effort;
   hotkey.value = s.hotkey;
   sentLog.checked = s.keepSentLog;
+  follow.checked = s.followScroll;
 }
 
 async function test() {
@@ -128,6 +130,7 @@ effort.addEventListener("change", async () => show(await g.updateSettings({ effo
 hotkey.addEventListener("change", async () => show(await g.updateSettings({ hotkey: hotkey.value.trim() })));
 
 sentLog.addEventListener("change", async () => show(await g.updateSettings({ keepSentLog: sentLog.checked })));
+follow.addEventListener("change", async () => show(await g.updateSettings({ followScroll: follow.checked })));
 $("open-sent").addEventListener("click", () => void g.openSentLog());
 $("clear-sent").addEventListener("click", async () => {
   if (confirm("Delete all saved copies of what was sent to the AI?")) showCount(await g.clearSentLog());

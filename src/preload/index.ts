@@ -1,6 +1,6 @@
 // The small, explicit API the windows get. They never touch Node or the API key.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
-import type { AudioChunk, CopyText, Mark, ProviderInfo, Settings, UiState } from "../shared/types";
+import type { AudioChunk, CopyText, MarksPayload, ProviderInfo, Rect, Settings, UiState } from "../shared/types";
 
 function on<T>(channel: string, cb: (value: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, value: T) => cb(value);
@@ -44,8 +44,10 @@ const api = {
   copyHeight: (px: number) => ipcRenderer.send("copy:height", px),
 
   // Overlay
-  onMarks: (cb: (marks: Mark[]) => void) => on("glimpse:marks", cb),
+  onMarks: (cb: (payload: MarksPayload) => void) => on("glimpse:marks", cb),
+  onObstacles: (cb: (rects: Rect[]) => void) => on("glimpse:obstacles", cb),
   onClear: (cb: () => void) => on("glimpse:clear", cb),
+  onUntrack: (cb: () => void) => on("glimpse:untrack", cb),
 
   // Settings window
   getSettings: (): Promise<Settings> => ipcRenderer.invoke("settings:get"),
